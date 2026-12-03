@@ -14,7 +14,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
-REPO=excummicado/gitv
+REPO=raiymbekzhumatov/gitv
 SITE=https://gitv.xyz
 mode=ask
 case "${1:-}" in
