@@ -4,6 +4,7 @@ What runs on the server besides the code. None of it installs itself: each file 
 
 | File | Goes to | What it does |
 |---|---|---|
+| `ship` | stays here, run on the Mac | Deploys the normal way: CI's checks, a push to main, CI's run, a look at the live site (`--check` only checks). |
 | `gitv-deploy` | `/usr/local/bin/gitv-deploy` (root:root 755) | Takes a new version from CI. Runs new migrations itself, with the site stopped and a copy of the database taken first. |
 | `gitv-backup` | `/usr/local/bin/gitv-backup` (root:root 755) | A checked, compressed copy of the database in `/opt/gitv/backups`, kept 14 days. |
 | `gitv-backup.service`, `gitv-backup.timer` | `/etc/systemd/system/` | Run it every night. |

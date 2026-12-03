@@ -24,3 +24,9 @@ api/aspirine/
 # Bundle statistics for /bundles: built by tools/bundle-stats/site_export.py and put on the server by hand,
 # since the repository is public and the page is not
 api/app/data/bundle_stats.json
+
+# Assistant guide with the server's address and procedures: local only, the repository is public
+QWEN.md
+AGENTS.md
+qwen-setup-brief.md
+.qwen/

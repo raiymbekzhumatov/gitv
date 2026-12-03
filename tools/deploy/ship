@@ -1,0 +1,114 @@
+#!/bin/bash
+# Deploys gitv.xyz from this checkout the normal way: the same checks as CI, then a push to main, then CI's own run
+# (tests, build, and its deploy job, which hands the build to tools/deploy/gitv-deploy on the server), then a look at
+# the live site. Never touches the server itself: no ssh, no database.
+#
+#   tools/deploy/ship           checks, says what would go out, asks you to type yes, deploys
+#   tools/deploy/ship --check   checks and says what would go out; deploys nothing
+#   tools/deploy/ship --yes     the same without asking (only after the owner said yes for this deploy)
+#
+# It stops before pushing when main has commits this branch lacks, when the dependencies changed (they're installed on
+# the server by hand first; the server's script would refuse them anyway) or when a check fails. New migrations go
+# through: the server's script copies the database first and runs them.
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+ROOT=$(pwd)
+REPO=excummicado/gitv
+SITE=https://gitv.xyz
+mode=ask
+case "${1:-}" in
+  "") ;;
+  --check) mode=check ;;
+  --yes) mode=yes ;;
+  *) echo "Usage: tools/deploy/ship [--check | --yes]" >&2; exit 2 ;;
+esac
+
+say() { printf '\n== %s\n' "$*"; }
+stop() { printf '\nDeploy stopped: %s\n' "$*" >&2; exit 1; }
+
+say "What would go out"
+git fetch -q origin
+behind=$(git rev-list --count HEAD..origin/main)
+((behind == 0)) || stop "main has $behind commit(s) this branch lacks (git log HEAD..origin/main). Merge them first: git merge origin/main"
+ahead=$(git rev-list --count origin/main..HEAD)
+if ((ahead == 0)); then
+  echo "Nothing to deploy: main already has every commit of this branch."
+  exit 0
+fi
+git log --format='  %h %s' origin/main..HEAD
+if [[ -n $(git status --porcelain --untracked-files=no) ]]; then
+  echo
+  echo "Note: these changes aren't committed and won't go out:"
+  git status --short --untracked-files=no | sed 's/^/  /'
+fi
+changed=$(git diff --name-only origin/main HEAD)
+if grep -qxE 'api/requirements.txt|web/package-lock.json' <<<"$changed"; then
+  stop "the dependencies changed ($(grep -xE 'api/requirements.txt|web/package-lock.json' <<<"$changed" | tr '\n' ' ')). They're installed on the server by hand first (QWEN.md, section 4.3): ask the owner."
+fi
+migrations=$(grep -E '^api/migrations/versions/.*\.py$' <<<"$changed" || true)
+if [[ -n $migrations ]]; then
+  echo
+  echo "New or changed migrations (the server copies the database, then runs them):"
+  sed 's/^/  /' <<<"$migrations"
+fi
+
+say "Checks (the same as CI)"
+(
+  cd "$ROOT/api"
+  venv/bin/ruff check app tests
+  venv/bin/ruff format --check app tests
+  venv/bin/python -m pytest -q
+  check_db="${TMPDIR:-/tmp}/gitv-check-$$.db"
+  trap 'rm -f "$check_db"' EXIT
+  DATABASE_URL="sqlite:///$check_db" venv/bin/alembic upgrade head >/dev/null 2>&1
+  DATABASE_URL="sqlite:///$check_db" venv/bin/alembic check
+) || stop "an API check failed (above). Fix it before deploying."
+(
+  cd "$ROOT/web"
+  npm run -s typecheck
+  npm run -s build >/dev/null
+) || stop "a site check failed (above). Fix it before deploying."
+echo "All checks passed."
+
+if [[ $mode == check ]]; then
+  echo
+  echo "Checked only: nothing was deployed. To deploy: tools/deploy/ship"
+  exit 0
+fi
+if [[ $mode == ask ]]; then
+  [[ -r /dev/tty ]] || stop "can't ask here (no terminal). Run it in a terminal, or with --yes once the owner said yes."
+  printf '\nDeploy these %s commit(s) to %s? Type yes: ' "$ahead" "$SITE"
+  read -r answer </dev/tty
+  [[ $answer == yes ]] || stop "not confirmed, nothing was deployed."
+fi
+
+sha=$(git rev-parse HEAD)
+say "Pushing to main"
+git push origin HEAD:main
+
+say "Waiting for CI (tests, build, deploy): a few minutes"
+run=""
+for _ in $(seq 1 30); do
+  run=$(gh run list -R "$REPO" --branch main --workflow ci.yml --commit "$sha" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+  [[ -n $run ]] && break
+  sleep 5
+done
+[[ -n $run ]] || stop "CI's run for $sha didn't show up. Look at https://github.com/$REPO/actions"
+echo "Run: https://github.com/$REPO/actions/runs/$run"
+if ! gh run watch "$run" -R "$REPO" --exit-status --interval 15 >/dev/null; then
+  gh run view "$run" -R "$REPO" --json jobs --jq '.jobs[] | "  \(.name): \(.conclusion)"'
+  stop "CI failed: the site wasn't changed unless the deploy job says otherwise. Details: https://github.com/$REPO/actions/runs/$run"
+fi
+gh run view "$run" -R "$REPO" --json jobs --jq '.jobs[] | "  \(.name): \(.conclusion)"'
+
+say "The live site"
+failed=0
+for path in / /api/v1/tournaments /api/v1/players /api/v1/characters /api/v1/abyss; do
+  code=$(curl -s -o /dev/null -m 60 -w '%{http_code} %{time_total}s' "$SITE$path") || code="no answer"
+  echo "  $path $code"
+  [[ $code == 200* ]] || failed=1
+done
+((failed == 0)) || stop "the site answers badly (above). The server's logs: journalctl -u gitv-api (ask the owner)."
+echo
+echo "Deployed: $SITE runs $(git rev-parse --short HEAD)."
