@@ -82,8 +82,6 @@ UNKNOWN_CONSTELLATION = -1
 TEAM_EVENT = re.compile(r"\b2\s*(?:[xх×]|vs?|на)\s*2\b", re.IGNORECASE)
 # Major tournaments: an Abyss Cup tournament (by the site's tournament system) that is one of its qualifiers
 # or playoffs. Fast cups and other series don't count.
-MAJOR_SYSTEM = "Abyss Cup"
-MAJOR_TITLE = re.compile(r"\bquals?\b|qualification|playoff", re.IGNORECASE)
 # Abyss Cup qualifier stages and playoffs, by title: a season's qualifiers lead to its playoff; stage 2
 # ("Round 2", "2nd Stage") sits between the first groups and the playoff.
 QUALIFIER = re.compile(r"\bquals?\b|qualification", re.IGNORECASE)

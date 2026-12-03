@@ -2,14 +2,14 @@
 
 Everyone starts at START; a match moves both ratings by K (K_NEW for a player's first NEW_MATCHES matches, then
 K_SETTLED) times the tournament's weight: majors count fully, Abyss Ascend and Abyss New Gen a bit less, fast cups
-less, small organizers half, Abyss Cup Media not at all. A draw counts half a win. Opponents not on the site (a
+less, small organizers half, Abyss Cup Media not at all (by default: admins set the weights and classes on the data
+page, services/site_settings.py). A draw counts half a win. Opponents not on the site (a
 bracket name never tied to a player) are rated too, by that name, but listed nowhere.
 
 As in chess (FIDE), a rating doesn't decay: a player with no match for ACTIVE_DAYS keeps it but counts as inactive,
 and lists ranked by Elo leave them out or put them last.
 """
 
-import re
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -18,9 +18,9 @@ from sqlmodel import Session, select
 
 from ...models import TournamentInfo
 from ..challonge import normalize
-from ..match_checks import MAJOR_SYSTEM, MAJOR_TITLE
 from ..organizers import organizer_resolver
 from ..player_names import display_names
+from ..site_settings import current, is_major, matches_any
 from .snapshot import Snapshot, major_tournament_ids
 
 START, K_NEW, K_SETTLED, NEW_MATCHES = 1500.0, 40, 20, 10
@@ -29,9 +29,8 @@ ACTIVE_DAYS = 183  # six months
 # player level (rounded) with the last place of a tier is in it too.
 MEDALS = ("gold", "silver", "bronze")
 TIERS = ((10, "top10"), (30, "top30"))
-FAST = re.compile(r"fast soup|fast beer|weekend|fast cup|322\s*cup", re.IGNORECASE)
-MEDIA = re.compile(r"abyss cup media", re.IGNORECASE)
-LESSER_SERIES = ("Abyss Ascend", "Abyss New Gen")
+# Which tournaments are fast, media or series, and each class's weight, are admins' settings (site_settings): the
+# data page's elo_fast_words, elo_media_words, elo_series_organizers and elo_weights.
 
 
 @dataclass
@@ -69,25 +68,23 @@ class Rating:
     history: list[EloStep]  # after each of their matches, in order
 
 
-WEIGHTS = {"media": 0.0, "major": 1.0, "series": 0.85, "fast": 0.7, "other": 0.5}
-
-
 def tournament_kind(title: str, organizer: str, major: bool) -> str:
-    """A tournament's class for its weight (WEIGHTS): media, major, series (Ascend, New Gen), fast or other."""
-    if MEDIA.search(title):
+    """A tournament's class for its weight (elo_weights): media, major, series (Ascend, New Gen), fast or other."""
+    s = current()
+    if matches_any(s.elo_media_words, title):
         return "media"
     if major:
         return "major"
-    if organizer in LESSER_SERIES:
+    if organizer in s.elo_series_organizers:
         return "series"
-    if FAST.search(title):
+    if matches_any(s.elo_fast_words, title):
         return "fast"
     return "other"
 
 
 def weight(title: str, organizer: str, major: bool) -> float:
     """How much a tournament's matches move ratings."""
-    return WEIGHTS[tournament_kind(title, organizer, major)]
+    return float(current().elo_weights[tournament_kind(title, organizer, major)])
 
 
 def live_weights(session: Session, tournaments: list[dict]) -> dict[str, float]:
@@ -98,7 +95,7 @@ def live_weights(session: Session, tournaments: list[dict]) -> dict[str, float]:
     for t in tournaments:
         title = t.get("title", "")
         system = ((t.get("system") or {}).get("main") or {}).get("title")
-        major = t["_id"] in majors or (system == MAJOR_SYSTEM and bool(MAJOR_TITLE.search(title)))
+        major = t["_id"] in majors or is_major(t["_id"], system, title)
         organizer = resolve(t.get("createdBy"), None)
         out[t["_id"]] = weight(title, organizer.name if organizer else "", major)
     return out
@@ -134,7 +131,7 @@ def elo_ratings(session: Session, snap: Snapshot, now: datetime | None = None) -
         tid = snap.match_tournament[mid]
         if tid not in kinds:
             kinds[tid] = tournament_kind(snap.match_info[mid][1], organizer.get(tid, ""), tid in majors)
-        w = WEIGHTS[kinds[tid]]
+        w = float(current().elo_weights[kinds[tid]])
         if not w:
             continue
         a_side, b_side = list(snap.match_sides[mid])

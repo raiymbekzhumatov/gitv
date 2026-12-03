@@ -19,7 +19,7 @@ from sqlmodel import Session, func, select
 
 from ..models import ChallongeBracket, ChallongeTournament, Match, OrganizerAlias, Tournament, TournamentInfo
 from .challonge import HEADERS, module_url, parse_store
-from .match_checks import tidy_title
+from .site_settings import title_for
 
 PREFIX = "challonge-"
 
@@ -138,7 +138,7 @@ def save_bracket_tournament(
             raise ValueError("no brackets with known dates to estimate the date from; pass one")
     organizer_id, organizer_name = organizer_of(session, organizer)
     now = datetime.now(UTC)
-    session.merge(Tournament(id=tid, title=tidy_title(title)))
+    session.merge(Tournament(id=tid, title=title_for(tid, title, session)))
     session.merge(
         TournamentInfo(
             tournament_id=tid,

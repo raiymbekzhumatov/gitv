@@ -58,10 +58,10 @@ from .draft_links import fetch_draft_links, fetch_match
 from .draft_systems import fetch_draft_systems
 from .hoth_hub import sync_hub
 from .manual_results import apply_manual_results
-from .match_checks import tidy_title
 from .match_import import ImportResult, import_from_urls, import_matches, is_finished, parse_date
 from .player_names import merges
 from .rosters import build_rosters
+from .site_settings import title_for
 from .tournament_info import fetch_tournament_info, links
 
 log = logging.getLogger("gitv.sync")
@@ -348,7 +348,9 @@ def update_live_matches(
             LiveMatch(
                 id=mid,
                 tournament_id=tournament["_id"],
-                tournament_title=tidy_title(titles.get(tournament["_id"]) or tournament.get("title", "")),
+                tournament_title=title_for(
+                    tournament["_id"], titles.get(tournament["_id"]) or tournament.get("title", ""), session
+                ),
                 created_at=created,
                 player1_id=sides[0][0],
                 player1_name=sides[0][1],

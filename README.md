@@ -18,6 +18,12 @@ and standings. The site is bilingual (English and Russian).
   mechanics; data from alioth.wiki), and on each tournament page the Abyss it was played on.
 - **Community** — Discord sign-in; writers post news and articles;
   event organizers schedule matches of the day.
+- **Data page** (`/data`, admins and super admins) — what used to take a command on the server or a change in the
+  code: players' shown names, merged accounts, bracket and stream names, players known only from brackets;
+  tournaments' titles, winners, majors, events, Challonge links, adding Challonge-only ones, deleting and restoring;
+  organizers' names and merges; settings (series and organizer banners, Elo weights, which tournaments count as fast,
+  media or major); the Challonge check with names tied in place; and a log of who changed what. `app.cli` makes the
+  same changes through the same code (`api/app/services/data_admin.py`, `api/app/services/site_settings.py`).
 
 ## How it works
 

@@ -99,6 +99,27 @@ RU = {
     "That isn't a Word document (.docx).": "Это не документ Word (.docx).",
     "Couldn't read the document.": "Не удалось прочитать документ.",
     "The document unpacks to too much. Make it smaller, or with smaller pictures.": "Документ слишком большой в распакованном виде. Уменьшите его или картинки в нём.",
+    # The data page (routers/data_admin.py)
+    "That's the same account.": "Это тот же аккаунт.",
+    "That's the same organizer.": "Это тот же организатор.",
+    "Name a player: an id or a nickname.": "Укажите игрока: id или ник.",
+    "Give the player a name.": "Укажите имя игрока.",
+    "No such rule.": "Такого правила нет.",
+    "No such off-site player.": "Такого игрока вне сайта нет.",
+    "No such setting.": "Такой настройки нет.",
+    "Expected pairs.": "Нужны пары значений.",
+    "Every pair needs both sides filled in.": "В каждой паре заполните обе части.",
+    "Expected a number for each class.": "Нужно число для каждого класса.",
+    "Weights go from 0 to 2.": "Вес может быть от 0 до 2.",
+    "Expected a list.": "Нужен список.",
+    "Fill it in (up to 100 characters).": "Заполните (до 100 символов).",
+    "Too long.": "Слишком длинно.",
+    "The title is too long.": "Название слишком длинное.",
+    "Only a tournament known by its bracket alone can be marked a team event here.": "Командным здесь можно отметить только турнир, известный лишь по сетке.",
+    "That tournament isn't on the ignore list.": "Этого турнира нет в списке игнорируемых.",
+    "Name the event's tournaments.": "Укажите турниры события.",
+    "A tournament known by its bracket alone keeps the link it was added with.": "У турнира, известного лишь по сетке, остаётся ссылка, с которой его добавили.",
+    "Give the start date too.": "Укажите и дату начала.",
 }
 
 # Messages with numbers or dates in them.
@@ -106,7 +127,83 @@ RU_PATTERNS = [
     (re.compile(r"Too many requests\. Try again in (\d+) min\."), r"Слишком много запросов. Попробуйте через \1 мин."),
     (re.compile(r"Ask for at most (\d+) days\."), r"Можно запросить не больше \1 дн."),
     (re.compile(r"Pick a time from today up to (\d+) days ahead\."), r"Выберите время от сегодня и до \1 дн. вперёд."),
+    (re.compile(r"No player with id or nickname (.+)\."), r"Нет игрока с id или ником \1."),
+    (
+        re.compile(r"(.+) is several players \((.+)\); give the id instead\."),
+        r"\1 — это несколько игроков (\2); укажите id.",
+    ),
+    (re.compile(r"No tournament with id or title (.+)\."), r"Нет турнира с id или названием \1."),
+    (
+        re.compile(r"(.+) isn't exactly one organizer \(an id or their name on the site\)\."),
+        r"\1 — не ровно один организатор (нужен id или имя на сайте).",
+    ),
+    (re.compile(r"(.+) isn't exactly one player of (.+)\."), r"\1 — не ровно один игрок турнира «\2»."),
+    (re.compile(r"(.+) has no letters or digits\."), r"В \1 нет букв или цифр."),
+    (re.compile(r"Couldn't read the bracket: (.+)"), r"Не удалось прочитать сетку: \1"),
+    (re.compile(r"not a Challonge bracket link: (.+)"), r"Это не ссылка на сетку Challonge: \1"),
 ]
+
+
+# The data page's log (routers/data_admin.py, services/data_admin.py): what each change did.
+RU_PATTERNS += [
+    (re.compile(p), r)
+    for p, r in [
+        (r"Player (\S+): shown as (.+)\.", r"Игрок \1: показывается как \2."),
+        (r"Player (\S+): back to the nickname from their games\.", r"Игрок \1: снова ник из его игр."),
+        (r"Player (\S+) is on their own again\.", r"Игрок \1 снова отдельный аккаунт."),
+        (r"Player (\S+) now counts as (\S+)\.", r"Игрок \1 теперь считается как \2."),
+        (r"Bracket name (.+) is no longer tied to anyone\.", r"Ник из сетки \1 больше ни к кому не привязан."),
+        (r"Bracket name (.+) is now player (\S+)\.", r"Ник из сетки \1 теперь игрок \2."),
+        (r"(.+) may be suggested for (.+) again\.", r"\1 снова можно предлагать для \2."),
+        (r"Off-site player (.+) added as (\S+)\.", r"Игрок вне сайта \1 добавлен как \2."),
+        (
+            r"Off-site player (.+) removed, with their bracket names\.",
+            r"Игрок вне сайта \1 удалён вместе с никами из сеток.",
+        ),
+        (r"Tournament (\S+): titled (.+)\.", r"Турнир \1: название \2."),
+        (r"(.+): not renamed\.", r"\1: не переименован."),
+        (r"(.+): a major by the rule again\.", r"\1: мейджор снова по правилу."),
+        (r"(.+): not a major\.", r"\1: не мейджор."),
+        (r"(.+): a major\.", r"\1: мейджор."),
+        (r"(.+): not a team event\.", r"\1: не командный."),
+        (r"(.+): a team event\.", r"\1: командный."),
+        (r"(.+): winner set by hand removed\.", r"\1: победитель, заданный вручную, убран."),
+        (
+            r"(.+): winner is (.+) \((\S+)\), used when the final has no result\.",
+            r"\1: победитель \2 (\3), если у финала нет результата.",
+        ),
+        (r"(.+): no longer stages of an event\.", r"\1: больше не этапы события."),
+        (
+            r"(.+) deleted \((\d+) matches\); the sync won't bring it back\.",
+            r"\1 удалён (матчей: \2); синхронизация его не вернёт.",
+        ),
+        (r"(.+): the sync imports it again within the hour\.", r"\1: синхронизация загрузит его снова в течение часа."),
+        (r"Organizer (\S+): shown as on the site again\.", r"Организатор \1: снова как на сайте."),
+        (
+            r"Organizer (\S+): shown as (.+), counts as (\S+)\.",
+            r"Организатор \1: показывается как \2, считается как \3.",
+        ),
+        (r"Organizer (\S+): shown as (.+)\.", r"Организатор \1: показывается как \2."),
+        (r"Organizer (\S+): counts as (\S+)\.", r"Организатор \1: считается как \2."),
+        (r"(.+): Challonge link removed\.", r"\1: ссылка на Challonge убрана."),
+        (r"(.+): Challonge link (\S+)\.(.*)", r"\1: ссылка на Challonge \2.\3"),
+        (r"(.+): added as (\S+), (.+)\.", r"\1: добавлен как \2, \3."),
+    ]
+]
+
+
+def _settings_ru() -> dict[str, str]:
+    from .services.site_settings import SPECS
+
+    out = {}
+    for spec in SPECS:
+        en, ru = spec.label
+        out[f"Setting «{en}» changed."] = f"Настройка «{ru}» изменена."
+        out[f"Setting «{en}» back to its default."] = f"Настройка «{ru}»: снова по умолчанию."
+    return out
+
+
+RU.update(_settings_ru())
 
 
 def request_lang(request: Request) -> str:

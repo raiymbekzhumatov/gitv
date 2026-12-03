@@ -11,8 +11,8 @@ from ..models import (
     MatchPlayer,
     MatchWinner,
     Tournament,
-    TournamentWinner,
 )
+from ..services import data_admin
 from ..services.match_checks import find_anomalies, print_report
 from ..services.match_export import export_xlsx
 from ..services.tournament_admin import delete_tournaments, list_tournaments
@@ -85,41 +85,9 @@ def remove_tournaments(ids: list[str], first: int | None, yes: bool) -> None:
 def set_tournament_winner(tournament: str, player: str | None, source: str | None) -> None:
     """tournament: id or exact title; player: site user id or any nickname they played under in it.
     player None removes the winner set by hand."""
-    from datetime import datetime
+    from .players import run
 
-    with Session(engine) as session:
-        found = (
-            session.get(Tournament, tournament)
-            or session.exec(select(Tournament).where(func.lower(Tournament.title) == tournament.lower())).first()
-        )
-        if found is None:
-            raise SystemExit(f"No tournament with id or title {tournament!r}. See list-tournaments.")
-        current = session.get(TournamentWinner, found.id)
-        if player is None:
-            if current:
-                session.delete(current)
-                session.commit()
-            print(f"{found.title}: winner set by hand removed.")
-            return
-        ids = set(
-            session.exec(
-                select(MatchPlayer.user_id)
-                .join(Match, Match.id == MatchPlayer.match_id)
-                .where(
-                    Match.tournament_id == found.id,
-                    (MatchPlayer.user_id == player) | (func.lower(MatchPlayer.full_name) == player.lower()),
-                )
-            )
-        )
-        ids.discard(None)
-        if len(ids) != 1:
-            raise SystemExit(f"{player!r} isn't exactly one player of {found.title}.")
-        user_id = ids.pop()
-        row = current or TournamentWinner(tournament_id=found.id, player_id=user_id, created_at=datetime.now(UTC))
-        row.player_id, row.source = user_id, source
-        session.add(row)
-        session.commit()
-        print(f"{found.title}: winner is {player} ({user_id}). Used only when the final has no result.")
+    run(data_admin.set_tournament_winner, tournament, player, source)
 
 
 def set_match_winner(match_id: str, player: str | None, source: str | None) -> None:
@@ -211,36 +179,10 @@ def set_challonge_url(tournament: str, url: str | None) -> None:
 def set_tournament_event(event: str | None, stages: list[str]) -> None:
     """Makes the tournaments (ids or exact titles, in stage order; "title=stage name" to name the stage) the stages
     of one event; event None takes them out of their event."""
-    from datetime import datetime
+    from .players import run
 
-    from ..models import TournamentEvent
-
-    with Session(engine) as session:
-        for position, arg in enumerate(stages):
-            ref, _, label = arg.partition("=")
-            found = (
-                session.get(Tournament, ref)
-                or session.exec(select(Tournament).where(func.lower(Tournament.title) == ref.lower())).first()
-            )
-            if found is None:
-                raise SystemExit(f"No tournament with id or title {ref!r}. See list-tournaments.")
-            current = session.get(TournamentEvent, found.id)
-            if event is None:
-                if current:
-                    session.delete(current)
-                print(f"{found.title}: no longer a stage of an event.")
-                continue
-            session.merge(
-                TournamentEvent(
-                    tournament_id=found.id,
-                    event=event,
-                    stage=label or None,
-                    position=position,
-                    created_at=datetime.now(UTC),
-                )
-            )
-            print(f"{event}, stage {position + 1}: {label or found.title}")
-        session.commit()
+    parsed = [(ref, label or None) for ref, _, label in (arg.partition("=") for arg in stages)]
+    run(data_admin.set_tournament_event, event, parsed)
 
 
 def add_manual_tournament(path: str) -> None:
@@ -258,51 +200,8 @@ def add_manual_tournament(path: str) -> None:
         print(f"{spec['title']}: {row.tournament_id}{', major' if row.major else ''}.")
 
 
-def find_organizer(session: Session, ref: str) -> str:
-    """An organizer's site user id, from the id or their name on the site."""
-    from ..models import TournamentInfo
-
-    ids = {
-        oid
-        for oid, name in session.exec(select(TournamentInfo.organizer_id, TournamentInfo.organizer_name).distinct())
-        if oid and (oid == ref or (name or "").casefold() == ref.casefold())
-    }
-    if len(ids) != 1:
-        raise SystemExit(f"{ref!r} isn't exactly one organizer (an id or their name on the site).")
-    return ids.pop()
-
-
 def set_organizer(ref: str, name: str | None, into: str | None, clear: bool) -> None:
     """Shows an organizer under a name of their own and/or as another organizer; clear removes both."""
-    from datetime import datetime
+    from .players import run
 
-    from ..models import OrganizerAlias
-
-    with Session(engine) as session:
-        oid = find_organizer(session, ref)
-        row = session.get(OrganizerAlias, oid)
-        if clear:
-            if row:
-                session.delete(row)
-            session.commit()
-            print(f"{ref}: shown as on the site again.")
-            return
-        target = find_organizer(session, into) if into else None
-        if target == oid:
-            raise SystemExit("That's the same organizer.")
-        row = row or OrganizerAlias(organizer_id=oid, created_at=datetime.now(UTC))
-        if name is not None:
-            row.name = name
-        if into is not None:
-            row.into_id = target
-        session.add(row)
-        session.commit()
-        print(
-            f"{ref}: "
-            + ", ".join(
-                filter(
-                    None, [f"shown as {row.name!r}" if row.name else None, f"counts as {into}" if row.into_id else None]
-                )
-            )
-            + "."
-        )
+    run(data_admin.set_organizer, ref, name, into, clear)

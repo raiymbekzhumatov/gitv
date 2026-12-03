@@ -86,6 +86,7 @@ export function Navbar() {
         <div id="gitv-nav-menu" className={`gitv-nav-menu${open ? " is-open" : ""}`}>
           {links.map(({ label, ...link }) => <NavItem key={label[0]} label={t(...label)} {...link} />)}
           {user && STAFF_ROLES.includes(user.role) && <NavItem label={t("Analytics", "Аналитика")} to="/analytics" />}
+          {user && STAFF_ROLES.includes(user.role) && <NavItem label={t("Data", "Данные")} to="/data" />}
           {user?.role === "super_admin" && <NavItem label={t("Bundles", "Связки")} to="/bundles" />}
           {bettor && <NavItem label={points == null ? t("Bets", "Ставки") : `${t("Bets", "Ставки")} · ${points.toLocaleString(locale)}`} to="/bets" />}
           {editor && <NavItem label={t("Unresolved", "Неразрешённые")} to="/unresolved" badge={unresolved} />}

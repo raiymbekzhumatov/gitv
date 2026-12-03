@@ -2,6 +2,16 @@ import pytest
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
+from app.services import site_settings
+
+
+@pytest.fixture(autouse=True)
+def default_settings():
+    """Admins' settings at their defaults, never read from gitv.db."""
+    site_settings.use_defaults()
+    yield
+    site_settings.use_defaults()
+
 
 @pytest.fixture
 def session():

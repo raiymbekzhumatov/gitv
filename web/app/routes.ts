@@ -22,6 +22,7 @@ export default [
   route("bets", "routes/bets.tsx"),
   route("room/:roomId", "routes/room.tsx"),
   route("unresolved", "routes/unresolved.tsx"),
+  route("data", "routes/data.tsx"),
   route("auth/discord", "routes/auth.discord.tsx"),
   route("abyss", "routes/abyss.tsx"),
   route("abyss/:phaseId", "routes/abyss.phase.tsx"),

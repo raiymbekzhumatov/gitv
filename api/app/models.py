@@ -788,3 +788,24 @@ class ApiKey(SQLModel, table=True):
     created_by: uuid.UUID | None = None
     last_used_at: datetime | None = None  # refreshed at most once a minute
     revoked_at: datetime | None = None  # revoked keys stay listed, so it's clear what happened to them
+
+
+class SiteSetting(SQLModel, table=True):
+    """A setting admins change on the site's data page (services/site_settings.py) instead of in the code: series
+    banners, the Elo weights and which tournaments count as fast, media or major, tournament titles set by hand. value
+    is JSON; a key with no row uses its default from site_settings.DEFAULTS."""
+
+    key: str = Field(primary_key=True)
+    value: str
+    updated_by: str | None = None  # the admin's nickname
+    updated_at: datetime
+
+
+class AdminAction(SQLModel, table=True):
+    """A change made on the data page (routers/data_admin.py): who did what, so admins can see each other's edits."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    actor: str  # the admin's nickname
+    action: str  # e.g. "player.name", "tournament.winner"
+    summary: str  # what changed, in words
+    created_at: datetime = Field(index=True)

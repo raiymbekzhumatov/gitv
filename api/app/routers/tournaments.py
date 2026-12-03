@@ -23,10 +23,10 @@ from ..models import (
 )
 from ..services.banners import banner_for
 from ..services.events import Event, TournamentDates, group_label, site_events, stage_of, tournament_events
-from ..services.match_checks import MAJOR_SYSTEM, MAJOR_TITLE, tidy_title
 from ..services.organizers import can_run_tournament
 from ..services.player_names import display_names
 from ..services.roster_stats import tournament_pool
+from ..services.site_settings import is_major, title_for
 from ..services.stats import (
     snapshot,
     tournament_bracket,
@@ -296,10 +296,7 @@ def rows(session: SessionDep, ids: list[str] | None = None) -> list[TournamentRo
                 id=tid,
                 title=title,
                 kind=kind,
-                major=bool(
-                    (info and info.system == MAJOR_SYSTEM and MAJOR_TITLE.search(title))
-                    or (tid in only and only[tid].major)
-                ),
+                major=is_major(tid, info and info.system, title, tid in only and only[tid].major),
                 organizer=orgs.get(tid),
                 system=info and info.system,
                 prize=info and info.prize,
@@ -448,7 +445,7 @@ def featured(session: SessionDep) -> list[FeaturedTournament]:
             items.append(
                 FeaturedTournament(
                     id=t["_id"],
-                    title=tidy_title(t.get("title", "")),
+                    title=title_for(t["_id"], t.get("title", "")),
                     image=banner_for(t.get("createdBy"), t.get("title"), t.get("image")),
                     live=True,
                     imported=row is not None,

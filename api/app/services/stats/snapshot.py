@@ -49,10 +49,9 @@ from ...models import (
     TournamentPlayer,
     TournamentWinner,
 )
+from .. import site_settings
 from ..challonge import BracketMatch, ChallongeResult, normalize, site_match_winners, stored_results
 from ..match_checks import (
-    MAJOR_SYSTEM,
-    MAJOR_TITLE,
     NO_RESULT,
     TEAM_EVENT,
     MatchOutcome,
@@ -65,6 +64,7 @@ from ..match_checks import (
     timers_filled,
 )
 from ..player_names import display_names, merges, name_overrides, player_key
+from ..site_settings import is_major
 
 log = logging.getLogger(__name__)
 
@@ -175,15 +175,15 @@ def major_tournament_ids(session: Session) -> set[str]:
     Challonge-only tournaments marked major (the numbered Abyss Fight Club events)."""
     systems = dict(session.exec(select(TournamentInfo.tournament_id, TournamentInfo.system)).all())
     marked = set(session.exec(select(ChallongeTournament.tournament_id).where(ChallongeTournament.major)))
-    return marked | {
-        t.id
-        for t in session.exec(select(Tournament))
-        if systems.get(t.id) == MAJOR_SYSTEM and MAJOR_TITLE.search(t.title)
+    return {
+        t.id for t in session.exec(select(Tournament)) if is_major(t.id, systems.get(t.id), t.title, t.id in marked)
     }
 
 
 def data_key(session: Session) -> tuple:
     return (
+        # Admins' settings (Elo weights, majors, titles): read again here, so a change applies at once
+        site_settings.load(session).fingerprint,
         session.exec(select(func.count(Match.id), func.max(Match.created_at))).one(),
         session.exec(select(func.count()).select_from(DraftState)).one(),
         # Times written into stored games (HotH Hub's) change no count

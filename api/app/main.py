@@ -21,6 +21,7 @@ from .routers import (
     bets,
     bundles,
     characters,
+    data_admin,
     discord,
     health,
     matches,
@@ -156,6 +157,7 @@ app.include_router(health.router, prefix=settings.api_prefix)
 app.include_router(users.router, prefix=settings.api_prefix)
 app.include_router(discord.router, prefix=settings.api_prefix)
 app.include_router(admin.router, prefix=settings.api_prefix)
+app.include_router(data_admin.router, prefix=settings.api_prefix)
 app.include_router(matches.router, prefix=settings.api_prefix)
 app.include_router(players.router, prefix=settings.api_prefix)
 app.include_router(schedule.router, prefix=settings.api_prefix)
