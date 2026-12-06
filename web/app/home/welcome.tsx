@@ -17,6 +17,7 @@ import { useCurrentUser } from "../auth/useCurrentUser";
 import { isPlayerEditor } from "../auth/client";
 import { useLang } from "../i18n";
 import { Nick } from "../components/PlayerNick";
+import type { HomeInitial } from "../routes/home";
 
 const CHAMPIONS = 5;
 const ARTICLES = 5;
@@ -31,8 +32,8 @@ function Rows({ count, children }: { count: number; children: (index: number) =>
 }
 
 // Promo: the most picked character of the latest tournament, over its splash art.
-function TopPickPromo() {
-  const [pick, setPick] = useState<TopPick | null | undefined>(undefined);
+function TopPickPromo({ initial }: { initial: HomeInitial["topPick"] }) {
+  const [pick, setPick] = useState<TopPick | null | undefined>(initial);
   const { t, name, count } = useLang();
 
   useEffect(() => {
@@ -101,9 +102,9 @@ function readPicked() {
   try { return localStorage.getItem(PICKED_EVENT); } catch { return null; }
 }
 
-function EventSection() {
+function EventSection({ initial }: { initial: HomeInitial["featuredTournaments"] }) {
   // Running tournaments, the ones weighing most in the Elo rating first (GET /api/v1/tournaments/featured/all); several can be picked from
-  const [items, setItems] = useState<FeaturedTournament[] | null | undefined>(undefined);
+  const [items, setItems] = useState<FeaturedTournament[] | null | undefined>(initial);
   const [picked, setPicked] = useState<string | null>(null);
   const { t } = useLang();
 
@@ -143,8 +144,8 @@ function EventSection() {
 
 // The five most popular characters of this Abyss, or of the last one until a tournament has been played on this one.
 // Bans count as much as picks: a character banned all the time is as much on players' minds as one picked all the time.
-function PopularCharactersCard() {
-  const [data, setData] = useState<PopularCharacters | null | undefined>(undefined);
+function PopularCharactersCard({ initial }: { initial: HomeInitial["popularCharacters"] }) {
+  const [data, setData] = useState<PopularCharacters | null | undefined>(initial);
   const { t, name, count } = useLang();
 
   useEffect(() => {
@@ -196,8 +197,8 @@ function PopularCharactersCard() {
 
 // Articles: written by writers, event organizers and admins (imported from a document on /articles); nothing is
 // added automatically. The latest few, each opening its page.
-function Articles() {
-  const [items, setItems] = useState<Article[] | null>(null);
+function Articles({ initial }: { initial: HomeInitial["articles"] }) {
+  const [items, setItems] = useState<Article[] | null>(initial);
   const { t, date, lang } = useLang();
   const user = useCurrentUser();
   const writer = isNewsWriter(user);
@@ -240,11 +241,11 @@ function samePair(a: [string, string], b: [string, string]) {
 // Matches for the viewer's local day: the ones on stream (each stream's, announced in its Telegram channel, with
 // whether the stream and each match is on) first, then the ones event organizers and admins added on /schedule.
 // Each shows the odds of the bets on it, when bets are taken, and opens its room (/room/<key>).
-function TodaysMatches() {
-  const [items, setItems] = useState<ScheduledMatch[] | null>(null);
-  const [streams, setStreams] = useState<StreamDay[]>([]);
+function TodaysMatches({ initial }: { initial: HomeInitial["today"] }) {
+  const [items, setItems] = useState<ScheduledMatch[] | null>(initial.matches);
+  const [streams, setStreams] = useState<StreamDay[]>(initial.streams ?? []);
   // On air now, for the player under the matches
-  const [onAir, setOnAir] = useState<LiveStream[]>([]);
+  const [onAir, setOnAir] = useState<LiveStream[]>(initial.onAir ?? []);
   const { t, locale } = useLang();
   const user = useCurrentUser();
   const editor = isPlayerEditor(user);
@@ -343,8 +344,8 @@ function TodaysMatches() {
 
 // The last played matches: who played, the score, the tournament and the day, each opening its page. Asked for again
 // every minute, like the live ones.
-function RecentMatches() {
-  const [items, setItems] = useState<MatchSummary[] | null>(null);
+function RecentMatches({ initial }: { initial: HomeInitial["recentMatches"] }) {
+  const [items, setItems] = useState<MatchSummary[] | null>(initial);
   const [failed, setFailed] = useState(false);
   const { t, date } = useLang();
 
@@ -381,10 +382,10 @@ function RecentMatches() {
   );
 }
 
-function LiveTournaments() {
-  const [items, setItems] = useState<LiveTournament[] | null>(null);
+function LiveTournaments({ initial }: { initial: HomeInitial["live"] }) {
+  const [items, setItems] = useState<LiveTournament[] | null>(initial.tournaments);
   // Their matches being played now, each game linking to its draft on the tournament site
-  const [matches, setMatches] = useState<LiveMatch[]>([]);
+  const [matches, setMatches] = useState<LiveMatch[]>(initial.matches ?? []);
   const { t, count } = useLang();
 
   useEffect(() => {
@@ -422,8 +423,8 @@ function LiveTournaments() {
 }
 
 // Winners of the latest tournaments, each player once (see GET /api/v1/players/champions).
-function RecentChampions() {
-  const [champions, setChampions] = useState<Champion[] | null>(null);
+function RecentChampions({ initial }: { initial: HomeInitial["champions"] }) {
+  const [champions, setChampions] = useState<Champion[] | null>(initial);
   const [failed, setFailed] = useState(false);
   const { t, locale } = useLang();
 
@@ -454,7 +455,7 @@ function RecentChampions() {
   );
 }
 
-function HomeLayout() {
+function HomeLayout({ initial }: { initial: HomeInitial }) {
   return (
     <div className="gitv-frame">
       <Navbar />
@@ -462,19 +463,19 @@ function HomeLayout() {
         <Brand />
         <div className="gitv-columns">
           <aside>
-            <TopPickPromo />
-            <RecentChampions />
-            <LiveTournaments />
+            <TopPickPromo initial={initial.topPick} />
+            <RecentChampions initial={initial.champions} />
+            <LiveTournaments initial={initial.live} />
           </aside>
           <main>
-            <EventSection />
-            <PopularCharactersCard />
-            <NewsColumn />
+            <EventSection initial={initial.featuredTournaments} />
+            <PopularCharactersCard initial={initial.popularCharacters} />
+            <NewsColumn initial={initial.news} />
           </main>
           <aside>
-            <TodaysMatches />
-            <RecentMatches />
-            <Articles />
+            <TodaysMatches initial={initial.today} />
+            <RecentMatches initial={initial.recentMatches} />
+            <Articles initial={initial.articles} />
           </aside>
         </div>
       </div>
@@ -482,6 +483,6 @@ function HomeLayout() {
   );
 }
 
-export function Welcome() {
-  return <main className="gitv-page"><HomeLayout /></main>;
+export function Welcome({ initial }: { initial: HomeInitial }) {
+  return <main className="gitv-page"><HomeLayout initial={initial} /></main>;
 }

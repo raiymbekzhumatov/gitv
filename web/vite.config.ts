@@ -41,7 +41,7 @@ export default defineConfig({
     allowedHosts: [".trycloudflare.com"],
     // Forward API calls to the FastAPI dev server (uvicorn on port 8000).
     proxy: {
-      "/api": "http://127.0.0.1:8000",
+      "/api": process.env.API_PROXY_TARGET ?? "http://127.0.0.1:8000",
     },
   },
 });

@@ -41,20 +41,21 @@ function keep(key: string, data: unknown) {
 
 // key names the list and its filters (null: nothing to load yet). The list on screen stays until the next one is there.
 // A failed refresh only counts as an error when there's nothing kept to show.
-export function useCached<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, failed: string) {
+export function useCached<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, failed: string, initial?: T | null) {
   // Memory only: the first render has to match the server's, and the storage waits for the effect below
-  const [data, setData] = useState<T | null>(() => (key != null && memory.has(key) ? (memory.get(key) as T) : null));
+  const [data, setData] = useState<T | null>(() => (key != null && memory.has(key) ? (memory.get(key) as T) : initial ?? null));
   const [error, setError] = useState("");
   useEffect(() => {
     if (key == null) return;
     const controller = new AbortController();
     const known = memory.has(key) ? (memory.get(key) as T) : readStored<T>(key);
     setError("");
-    if (known !== undefined) setData(known);
+    const shown: T | null = known !== undefined ? known : initial ?? null;
+    if (shown !== null) setData(shown);
     load(controller.signal)
       .then((fresh) => { keep(key, fresh); setData(fresh); })
       .catch((err) => {
-        if (controller.signal.aborted || known !== undefined) return;
+        if (controller.signal.aborted || shown !== null) return;
         setError(err instanceof Error ? err.message : failed);
       });
     return () => controller.abort();

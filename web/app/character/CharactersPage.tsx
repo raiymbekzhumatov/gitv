@@ -4,7 +4,7 @@ import { Navbar } from "../components/Navbar";
 import { Brand } from "../components/Brand";
 import { MajorToggle } from "../player/MajorToggle";
 import { useLang } from "../i18n";
-import { fetchCharacterConstellations, fetchCharacterPlayers, fetchCharacterTable, filterQuery, type CharacterPlayer, type ConstellationRow, type CharacterRow, type PrizeFilter, type TableFilters } from "./api";
+import { fetchCharacterConstellations, fetchCharacterPlayers, fetchCharacterTable, filterQuery, type CharacterPlayer, type ConstellationRow, type CharacterRow, type CharacterTable, type PrizeFilter, type TableFilters } from "./api";
 import { fetchPhases } from "../abyss/api";
 import { MonsterIcon } from "../abyss/AbyssView";
 import { useCached } from "../cached";
@@ -249,7 +249,9 @@ function value(row: CharacterRow, key: SortKey, name: (c: CharacterRow["characte
   return key === "name" ? name(row.character).toLowerCase() : row[key];
 }
 
-export function CharactersPage() {
+export type CharactersPageProps = { initial: CharacterTable | null };
+
+export function CharactersPage({ initial }: CharactersPageProps) {
   const [params, setParams] = useSearchParams();
   const { t, name, date } = useLang();
   const sort = (params.get("sort") as SortKey | null) ?? "presence";
@@ -273,8 +275,14 @@ export function CharactersPage() {
     constellations: consFiltered ? [consMin, consMax] : undefined,
   }), [major, since, until, abyss.join(","), exclude.join(","), prize, consMin, consMax]);
   const [search, setSearch] = useState(params.get("q") ?? "");
-  const { data, error } = useCached(`characters?${filterQuery(tableFilters)}`, (signal) => fetchCharacterTable(tableFilters, signal),
-    t("Couldn't load the characters.", "Не удалось загрузить персонажей."));
+  // The route's loader already fetched the table on the server, so it shows at once instead of
+  // "Loading characters…"; the kept copy and the browser's own fetch replace it as soon as it is ready.
+  const { data, error } = useCached(
+    `characters?${filterQuery(tableFilters)}`,
+    (signal) => fetchCharacterTable(tableFilters, signal),
+    t("Couldn't load the characters.", "Не удалось загрузить персонажей."),
+    initial,
+  );
   const [organizersOpen, setOrganizersOpen] = useState(exclude.length > 0);
   const [abyssOpen, setAbyssOpen] = useState(abyss.length > 0);
   // Needed only once the choice is open, or for naming what the link came with.

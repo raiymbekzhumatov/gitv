@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useCached } from "../cached";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Navbar } from "../components/Navbar";
 import { Brand } from "../components/Brand";
@@ -6,10 +7,12 @@ import { fetchMatchesByTournament, fetchTournaments, type GroupedMatches, type M
 import { OrganizerName } from "./OrganizerName";
 import { useLang } from "../i18n";
 import "./match-page.css";
+import type { MatchesInitial } from "../routes/matches";
 import { Nick } from "../components/PlayerNick";
 
 // Tournaments per page; a tournament is never split across pages.
-const PAGE_SIZE = 3;
+// Exported, because the route's server loader asks for this same page.
+export const PAGE_SIZE = 3;
 
 export function MatchRow({ match }: { match: MatchSummary }) {
   const [a, b] = match.sides;
@@ -56,16 +59,15 @@ function TournamentSection({ group }: { group: TournamentGroup }) {
   );
 }
 
-export function MatchesPage() {
+// The route's server loader hands over the requested page's matches and the tournaments,
+// so the first render shows them instead of "Загрузка матчей…" and an empty dropdown.
+export function MatchesPage({ initial }: { initial: MatchesInitial }) {
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const navigate = useNavigate();
 
   const [search, setSearch] = useState(q);
-  const [tournaments, setTournaments] = useState<TournamentItem[]>([]);
-  const [list, setList] = useState<GroupedMatches | null>(null);
-  const [error, setError] = useState("");
   const { t, count } = useLang();
 
   // Applied to the live URL, not the one from this render, so quick successive changes all stick.
@@ -88,20 +90,16 @@ export function MatchesPage() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchTournaments(controller.signal).then(setTournaments).catch(() => {});
-    return () => controller.abort();
-  }, []);
+  const { data } = useCached("match-tournaments", fetchTournaments, "", initial.tournaments);
+  const tournaments = data ?? [];
 
-  useEffect(() => {
-    const controller = new AbortController();
-    setError("");
-    fetchMatchesByTournament({ q, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }, controller.signal)
-      .then(setList)
-      .catch((err) => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : t("Couldn't load the matches.", "Не удалось загрузить матчи.")); });
-    return () => controller.abort();
-  }, [q, page]);
+  const { data: list, error } = useCached(
+    `matches?${q}&page=${page}`,
+    (signal) => fetchMatchesByTournament({ q, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }, signal),
+    t("Couldn't load the matches.", "Не удалось загрузить матчи."),
+    initial.list,
+  );
+
 
   const pages = list ? Math.max(1, Math.ceil(list.total / PAGE_SIZE)) : 1;
 

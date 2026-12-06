@@ -18,11 +18,12 @@ export function useText() {
   return (t: Text) => (lang === "ru" && t.ru ? t.ru : t.en);
 }
 
-export function usePhase(id: string) {
+export function usePhase(id: string, initial?: PhaseDetail | null) {
   const { t } = useLang();
-  const { data, error } = useCached(`abyss-phase:${id}`, (signal) => fetchPhase(id, signal), t("Couldn't load the Abyss.", "Не удалось загрузить Бездну."));
-  // The phase left behind stays in the hook until the next one is there, and isn't to be shown under the next one's address.
-  return { phase: data && (id === "current" || String(data.id) === id) ? data : null, error };
+  const { data, error } = useCached(`abyss-phase:${id}`, (signal) => fetchPhase(id, signal), t("Couldn't load the Abyss.", "Не удалось загрузить Бездну."), initial);
+  // The server's copy of the phase (only /abyss asks for one) goes into the hook, so it is on screen until the browser's own fetch replaces it.
+  const phase = data && (id === "current" || String(data.id) === id) ? data : null;
+  return { phase, error: phase ? "" : error };
 }
 
 export function hpShort(hp: number | null, ru: boolean) {

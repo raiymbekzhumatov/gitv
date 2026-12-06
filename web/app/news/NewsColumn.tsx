@@ -128,12 +128,12 @@ function Item({ item, canRemove, onRemove, onEdit }: { item: NewsItem; canRemove
 
 // The home page's news column: short items, newest first, more on request. Writers, event organizers and admins
 // write one in place (the form opens from the header); its author or an admin removes it.
-export function NewsColumn() {
+export function NewsColumn({ initial }: { initial: NewsItem[] | null }) {
   const { t } = useLang();
   const user = useCurrentUser();
   const writer = isNewsWriter(user);
-  const [items, setItems] = useState<NewsItem[] | null>(null);
-  const [more, setMore] = useState(false);
+  const [items, setItems] = useState<NewsItem[] | null>(initial);
+  const [more, setMore] = useState(initial?.length === PAGE);
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);

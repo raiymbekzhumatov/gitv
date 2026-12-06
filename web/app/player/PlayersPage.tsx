@@ -65,7 +65,10 @@ function percent(value: number | null) {
   return value == null ? "—" : `${value}%`;
 }
 
-export function PlayersPage() {
+// What the route's server loader hands the page: the players it fetched, or nothing when the API couldn't answer.
+export type PlayersPageProps = { initial: PlayerSummary[] | null };
+
+export function PlayersPage({ initial }: PlayersPageProps) {
   const [params, setParams] = useSearchParams();
   const sort = (params.get("sort") as SortKey | null) ?? "matches";
   const ascending = params.get("dir") === "asc";
@@ -77,7 +80,10 @@ export function PlayersPage() {
   const filtersOn = Boolean(active) || bounds.some((b) => b.value !== "");
   const { t, date } = useLang();
   const scope = major ? "major" : "all";
-  const { data: players, error } = useCached(`players?${scope}`, (signal) => fetchPlayers(signal, scope), t("Couldn't load the players.", "Не удалось загрузить игроков."));
+  // The route's loader already fetched the list on the server, so it shows at once instead of "Loading players…";
+  // the browser's own fetch replaces it as soon as it arrives, and the list on screen stays until the next
+  // scope's one is there (the URL keeps the old scope's list visible between the two).
+  const { data: players, error } = useCached(`players?${scope}`, (signal) => fetchPlayers(signal, scope), t("Couldn't load the players.", "Не удалось загрузить игроков."), initial);
 
   // Applied to the live URL, not the one from this render, so quick successive changes all stick.
   function update(changes: Record<string, string>) {

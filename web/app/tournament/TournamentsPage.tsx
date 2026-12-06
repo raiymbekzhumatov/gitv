@@ -5,15 +5,19 @@ import { Brand } from "../components/Brand";
 import { OrganizerName } from "../match/OrganizerName";
 import { MajorToggle } from "../player/MajorToggle";
 import { useLang } from "../i18n";
-import { useCached } from "../cached";
 import { fetchTournamentList, type TournamentKind, type TournamentRow } from "./api";
+import { useCached } from "../cached";
 import { DateRange, KIND_LABELS, Prize } from "./common";
 import "./tournaments.css";
 import { Nick } from "../components/PlayerNick";
 
 const KINDS: ("" | TournamentKind)[] = ["", "bracket", "groups", "qualifier", "team"];
 
-export function TournamentsPage() {
+// What the route's server loader hands the page: the tournaments it fetched, or nothing
+// when the API couldn't answer.
+export type TournamentsPageProps = { initial: TournamentRow[] | null };
+
+export function TournamentsPage({ initial }: TournamentsPageProps) {
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState(params.get("q") ?? "");
   const kind = (params.get("kind") ?? "") as "" | TournamentKind;
@@ -21,7 +25,11 @@ export function TournamentsPage() {
   const organizer = params.get("organizer") ?? "";
   const navigate = useNavigate();
   const { t, count } = useLang();
-  const { data: rows, error } = useCached("tournaments", fetchTournamentList, t("Couldn't load the tournaments.", "Не удалось загрузить турниры."));
+  // The route's loader already fetched the list on the server, so it shows at once instead of
+  // "Не удалось загрузить турниры."; the browser's own fetch replaces it as soon as it arrives,
+  // and the list on screen stays until the next one is there.
+  const { data: rows, error } = useCached("tournaments", fetchTournamentList,
+    t("Couldn't load the tournaments.", "Не удалось загрузить турниры."), initial);
 
   // Applied to the live URL: React Router hands the function the params of the last render.
   function update(changes: Record<string, string>) {

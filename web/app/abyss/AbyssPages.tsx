@@ -5,6 +5,7 @@ import { Brand } from "../components/Brand";
 import { useLang } from "../i18n";
 import { useCached } from "../cached";
 import { fetchPhases, type PhaseDetail, type PhaseSummary } from "./api";
+import type { AbyssInitial } from "../routes/abyss";
 import { Credit, hpShort, MonsterIcon, PhaseBody, usePhase, useText } from "./AbyssView";
 import { abyssCard } from "./shareImage";
 
@@ -101,9 +102,11 @@ function archiveValue(r: PhaseSummary, sort: ArchiveSort) {
   return sort === "hp" ? r.total_hp : sort === "matches" ? r.matches : r.starts_on;
 }
 
-function Archive({ current }: { current: number | null }) {
+function Archive({ current, initial }: { current: number | null; initial: PhaseSummary[] | null }) {
   const { t, date, lang } = useLang();
-  const { data: rows } = useCached("abyss-phases", fetchPhases, "");
+  const { data } = useCached("abyss-phases", fetchPhases, "", initial);
+  // The server's archive goes into the hook, so it is on screen until the browser's own fetch replaces it.
+  const shownRows = data;
   const [all, setAll] = useState(false);
   const [params, setParams] = useSearchParams();
   const sortParam = params.get("sort");
@@ -111,7 +114,7 @@ function Archive({ current }: { current: number | null }) {
   const ascending = params.get("dir") === "asc";
   // Phases with tournament matches first in mind: the rest (before 2023) on request.
   const shown = useMemo(() => {
-    const kept = (rows ?? []).filter((r) => all || r.matches > 0 || r.current || r.upcoming);
+    const kept = (shownRows ?? []).filter((r) => all || r.matches > 0 || r.current || r.upcoming);
     // Phases without the value go last; equal ones newest first.
     return [...kept].sort((a, b) => {
       const x = archiveValue(a, sort), y = archiveValue(b, sort);
@@ -119,8 +122,8 @@ function Archive({ current }: { current: number | null }) {
       if (x === y) return b.starts_on.localeCompare(a.starts_on);
       return (x < y ? -1 : 1) * (ascending ? 1 : -1);
     });
-  }, [rows, all, sort, ascending]);
-  if (!rows) return null;
+  }, [shownRows, all, sort, ascending]);
+  if (!shownRows) return null;
 
   function sortBy(key: ArchiveSort) {
     const asc = key === sort && !ascending;
@@ -154,9 +157,9 @@ function Archive({ current }: { current: number | null }) {
           <span className="abyss-archive-matches">{r.matches ? t(`${r.matches} matches`, `${r.matches} матчей`) : ""}</span>
         </Link>
       ))}
-      {!all && rows.length > shown.length && (
+      {!all && shownRows.length > shown.length && (
         <button type="button" className="player-control abyss-more" onClick={() => setAll(true)}>
-          {t(`Show all ${rows.length} phases since 1.0`, `Показать все ${rows.length} сезонов с версии 1.0`)}
+          {t(`Show all ${shownRows.length} phases since 1.0`, `Показать все ${shownRows.length} сезонов с версии 1.0`)}
         </button>
       )}
     </section>
@@ -164,15 +167,15 @@ function Archive({ current }: { current: number | null }) {
 }
 
 // /abyss: the phase running now in full, then the archive.
-export function AbyssPage() {
-  const { phase, error } = usePhase("current");
+export function AbyssPage({ initial }: { initial: AbyssInitial }) {
+  const { phase, error } = usePhase("current", initial.phase);
   const { t } = useLang();
   return (
     <Frame>
       {error ? <div className="player-box player-message">{error}</div>
         : !phase ? <div className="player-box player-message">{t("Loading the Abyss…", "Загрузка Бездны…")}</div>
         : <><PhaseHeader phase={phase} /><PhaseBody phase={phase} /><PhaseTournaments phase={phase} /></>}
-      <Archive current={phase?.id ?? null} />
+      <Archive current={phase?.id ?? null} initial={initial.phases} />
       <Credit />
     </Frame>
   );
