@@ -241,11 +241,13 @@ function Reads({ count: n }: { count: number }) {
   return <span title={`${READ_SECONDS}+ s`}>{count(n, ["read", "reads"], ["прочтение", "прочтения", "прочтений"])}</span>;
 }
 
-export function ArticlePage() {
+// initial: what the route's server loader fetched for this address, or null (navigating inside the site, or the
+// API didn't answer), when the page fetches it itself.
+export function ArticlePage({ initial }: { initial: Article | null }) {
   const { articleId = "" } = useParams();
   const { user } = useAuth();
   const { t, date, lang } = useLang();
-  const [post, setPost] = useState<Article | null | undefined>(undefined);
+  const [post, setPost] = useState<Article | null | undefined>(initial ?? undefined);
   // Read in the site's language when there's a translation into it; the reader can switch to the original
   const [original, setOriginal] = useState(false);
   // Whoever imported it, or an admin, may attach its translation
@@ -297,7 +299,10 @@ export function ArticlePage() {
 
   useReadCounter(post?.approved ? post.id : undefined, (reads) => setPost((p) => (p ? { ...p, reads } : p)));
 
+  // The server's copy is seconds old: the first run keeps it instead of asking again
+  const seeded = useRef(initial != null);
   useEffect(() => {
+    if (seeded.current) { seeded.current = false; return; }
     const controller = new AbortController();
     readArticle(articleId, controller.signal).then(setPost).catch((err) => { if (!controller.signal.aborted) { setPost(null); setError(err instanceof Error ? err.message : ""); } });
     return () => controller.abort();

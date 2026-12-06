@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Navbar } from "../components/Navbar";
 import { Brand } from "../components/Brand";
@@ -457,15 +457,20 @@ function RunningTournament({ item }: { item: LiveTournament }) {
   );
 }
 
-export function TournamentPage({ tournamentId }: { tournamentId: string }) {
+// initial: what the route's server loader fetched for this address, or null (navigating inside the site, or the
+// API didn't answer), when the page fetches it itself.
+export function TournamentPage({ tournamentId, initial }: { tournamentId: string; initial: TournamentDetail | null }) {
   const [params, setParams] = useSearchParams();
-  const [tournament, setTournament] = useState<TournamentDetail | null>(null);
+  const [tournament, setTournament] = useState<TournamentDetail | null>(initial);
   const [running, setRunning] = useState<LiveTournament | null>(null);
   const [error, setError] = useState("");
   const { t, count } = useLang();
   const navigate = useNavigate();
+  // The server's copy is seconds old: the first run keeps it instead of asking again
+  const seeded = useRef(initial != null);
 
   useEffect(() => {
+    if (seeded.current) { seeded.current = false; return; }
     const controller = new AbortController();
     setTournament(null);
     setRunning(null);

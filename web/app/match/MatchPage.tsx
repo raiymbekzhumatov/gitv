@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Navbar } from "../components/Navbar";
 import { Brand } from "../components/Brand";
@@ -452,15 +452,21 @@ function MatchHeader({ match, editor, onSaved }: { match: MatchDetail; editor: b
   );
 }
 
-export function MatchPage({ matchId }: { matchId: string }) {
-  const [match, setMatch] = useState<MatchDetail | null>(null);
+// initial: what the route's server loader fetched for this address, or null (navigating inside the site, or the
+// API didn't answer), when the page fetches it itself.
+export function MatchPage({ matchId, initial }: { matchId: string; initial: MatchDetail | null }) {
+  const [match, setMatch] = useState<MatchDetail | null>(initial);
   const [error, setError] = useState("");
   const { t } = useLang();
   const { user } = useAuth();
   // Event organizers and admins in every tournament; a member running some organizers' tournaments in theirs
   const editor = Boolean(match && runsTournamentsOf(user, match.organizer_id));
 
+  // The server's copy is seconds old: the first run keeps it instead of asking again
+  const seeded = useRef(initial != null);
+
   useEffect(() => {
+    if (seeded.current) { seeded.current = false; return; }
     const controller = new AbortController();
     setMatch(null);
     setError("");

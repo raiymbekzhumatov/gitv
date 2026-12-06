@@ -2,10 +2,19 @@ import type { Route } from "./+types/tournament";
 import { TournamentPage } from "../tournament/TournamentPage";
 import { metaLang } from "../i18n";
 import { noPreview, previewMeta } from "../preview";
-import { previewFor } from "../preview.server";
+import { redirect } from "react-router";
+import { previewFor, serverJson } from "../preview.server";
+import type { TournamentDetail } from "../tournament/api";
 
+// The link preview and the tournament itself, so the page's first HTML (what search engines read) has its standings.
 export async function loader({ params, request }: Route.LoaderArgs) {
-  return previewFor("tournament", params.tournamentId, request);
+  const [preview, initial] = await Promise.all([
+    previewFor("tournament", params.tournamentId, request),
+    serverJson<TournamentDetail>(`/api/v1/tournaments/${encodeURIComponent(params.tournamentId)}`),
+  ]);
+  // A qualifier group opens its round's stage: one address for it
+  if (initial && initial.id !== params.tournamentId) throw redirect(`/tournament/${initial.id}${new URL(request.url).search}`, 301);
+  return { ...preview, initial };
 }
 
 export const clientLoader = noPreview;
@@ -15,6 +24,6 @@ export function meta({ matches, loaderData }: Route.MetaArgs) {
   return previewMeta(loaderData, t("Tournament · GITV", "Турнир · GITV"), t("Tournament standings, bracket, matches and stats.", "Таблица, сетка, матчи и статистика турнира."));
 }
 
-export default function Tournament({ params }: Route.ComponentProps) {
-  return <TournamentPage tournamentId={params.tournamentId} />;
+export default function Tournament({ params, loaderData }: Route.ComponentProps) {
+  return <TournamentPage tournamentId={params.tournamentId} initial={loaderData?.initial ?? null} />;
 }
