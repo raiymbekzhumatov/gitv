@@ -39,7 +39,7 @@ function TopPickPromo({ initial }: { initial: HomeInitial["topPick"] }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchTopPick(controller.signal).then(setPick).catch(() => { if (!controller.signal.aborted) setPick(null); });
+    fetchTopPick(controller.signal).then(setPick).catch(() => { if (!controller.signal.aborted) setPick((current) => current ?? null); });
     return () => controller.abort();
   }, []);
 
@@ -112,7 +112,7 @@ function EventSection({ initial }: { initial: HomeInitial["featuredTournaments"]
   useEffect(() => {
     const controller = new AbortController();
     setPicked(readPicked());
-    fetchFeaturedTournaments(controller.signal).then(setItems).catch(() => { if (!controller.signal.aborted) setItems(null); });
+    fetchFeaturedTournaments(controller.signal).then(setItems).catch(() => { if (!controller.signal.aborted) setItems((current) => current ?? null); });
     return () => controller.abort();
   }, []);
 
@@ -151,7 +151,7 @@ function PopularCharactersCard({ initial }: { initial: HomeInitial["popularChara
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchPopularCharacters(5, controller.signal).then(setData).catch(() => { if (!controller.signal.aborted) setData(null); });
+    fetchPopularCharacters(5, controller.signal).then(setData).catch(() => { if (!controller.signal.aborted) setData((current) => current ?? null); });
     return () => controller.abort();
   }, []);
 
@@ -206,7 +206,7 @@ function Articles({ initial }: { initial: HomeInitial["articles"] }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    listArticles(ARTICLES, controller.signal).then(setItems).catch(() => { if (!controller.signal.aborted) setItems([]); });
+    listArticles(ARTICLES, controller.signal).then(setItems).catch(() => { if (!controller.signal.aborted) setItems((current) => current ?? []); });
     return () => controller.abort();
   }, []);
 
@@ -287,7 +287,7 @@ function TodaysMatches({ initial }: { initial: HomeInitial["today"] }) {
     const controller = new AbortController();
     const load = () => {
       const [start, end] = localDay();
-      listScheduled(start, end, controller.signal).then(setItems).catch(() => { if (!controller.signal.aborted) setItems([]); });
+      listScheduled(start, end, controller.signal).then(setItems).catch(() => { if (!controller.signal.aborted) setItems((current) => current ?? []); });
       streamMatches(start, end, controller.signal).then(setStreams).catch(() => {});
       fetchLiveStreams(controller.signal).then(setOnAir).catch(() => {});
     };
@@ -388,7 +388,7 @@ function RecentMatches({ initial }: { initial: HomeInitial["recentMatches"] }) {
 
   return (
     <Card><div className="gitv-card-title">{t("Recent Matches", "Последние матчи")}</div>
-      {failed ? <div className="gitv-row"><small>{t("Couldn't load the matches.", "Не удалось загрузить матчи.")}</small></div>
+      {failed && !items ? <div className="gitv-row"><small>{t("Couldn't load the matches.", "Не удалось загрузить матчи.")}</small></div>
         : !items ? <div className="gitv-row"><small>…</small></div>
         : !items.length ? <div className="gitv-row"><small>{t("No matches yet.", "Матчей пока нет.")}</small></div>
         : items.map((m) => (
@@ -418,7 +418,7 @@ function LiveTournaments({ initial }: { initial: HomeInitial["live"] }) {
   useEffect(() => {
     const controller = new AbortController();
     const load = () => {
-      fetchLiveTournaments(controller.signal).then(setItems).catch(() => { if (!controller.signal.aborted) setItems([]); });
+      fetchLiveTournaments(controller.signal).then(setItems).catch(() => { if (!controller.signal.aborted) setItems((current) => current ?? []); });
       fetchLiveMatches(undefined, controller.signal).then(setMatches).catch(() => {});
     };
     load();
@@ -463,7 +463,7 @@ function RecentChampions({ initial }: { initial: HomeInitial["champions"] }) {
 
   return (
     <Card className="gitv-desktop-only"><div className="gitv-card-title">{t("Recent Champions", "Последние чемпионы")}</div>
-      {failed ? <div className="gitv-row"><small>{t("Couldn't load the champions.", "Не удалось загрузить чемпионов.")}</small></div>
+      {failed && !champions ? <div className="gitv-row"><small>{t("Couldn't load the champions.", "Не удалось загрузить чемпионов.")}</small></div>
         : !champions ? <Rows count={CHAMPIONS}>{(i) => <div className="gitv-row" key={i}><small>{i + 1}.</small><small>…</small></div>}</Rows>
         : champions.map((c, i) => (
             <div className="gitv-row gitv-champion" key={c.player.id}>

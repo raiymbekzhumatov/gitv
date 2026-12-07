@@ -145,7 +145,7 @@ export function NewsColumn({ initial }: { initial: NewsItem[] | null }) {
     const controller = new AbortController();
     listNewsItems(PAGE, undefined, controller.signal)
       .then((rows) => { setItems(rows); setMore(rows.length === PAGE); })
-      .catch(() => { if (!controller.signal.aborted) setItems([]); });
+      .catch(() => { if (!controller.signal.aborted) setItems((current) => current ?? []); });
     return () => controller.abort();
   }, []);
 

@@ -91,11 +91,13 @@ app = FastAPI(
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
-    """The API's answers are data, never pages: not to be sniffed into something else or framed."""
+    """The API's answers are data, never pages: not to be sniffed into something else, framed, or listed in search
+    results (robots.txt lets crawlers read /api/v1 so the pages they render get their data)."""
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("X-Robots-Tag", "noindex")
     return response
 
 
