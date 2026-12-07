@@ -21,8 +21,7 @@ api/telegram/
 # Old tournaments saved from draft.aspirine.su (app.cli export-aspirine)
 api/aspirine/
 
-# Bundle statistics for /bundles: built by tools/bundle-stats/site_export.py and put on the server by hand,
-# since the repository is public and the page is not
+# Bundle statistics from the removed /bundles page, still on disk here and on the server: the repository is public
 api/app/data/bundle_stats.json
 
 # Assistant guide with the server's address and procedures: local only, the repository is public

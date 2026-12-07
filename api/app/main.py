@@ -19,7 +19,6 @@ from .routers import (
     analytics,
     articles,
     bets,
-    bundles,
     characters,
     data_admin,
     discord,
@@ -170,7 +169,6 @@ app.include_router(preview.router, prefix=settings.api_prefix)
 app.include_router(tournaments.router, prefix=settings.api_prefix)
 app.include_router(characters.router, prefix=settings.api_prefix)
 app.include_router(analytics.router, prefix=settings.api_prefix)
-app.include_router(bundles.router, prefix=settings.api_prefix)
 app.include_router(bets.router, prefix=settings.api_prefix)
 app.include_router(games.router, prefix=settings.api_prefix)
 app.include_router(abyss.router, prefix=settings.api_prefix)

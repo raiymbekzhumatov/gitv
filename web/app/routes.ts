@@ -18,7 +18,6 @@ export default [
   route("login", "routes/login.tsx"),
   route("profile", "routes/profile.tsx"),
   route("analytics", "routes/site-stats.tsx"),
-  route("bundles", "routes/bundles.tsx"),
   route("bets", "routes/bets.tsx"),
   route("room/:roomId", "routes/room.tsx"),
   route("unresolved", "routes/unresolved.tsx"),
