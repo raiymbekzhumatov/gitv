@@ -36,6 +36,39 @@ function NavItem({ label, to, also = [], className = "", badge }: { label: strin
   );
 }
 
+// Admin pages in one drop-down, so they don't crowd the public sections. On phones it opens as a group inside the menu.
+function AdminMenu({ items, badge }: { items: { label: string; to: string; badge?: number }[]; badge?: number }) {
+  const { t } = useLang();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const active = items.some((item) => pathname.startsWith(item.to));
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return (
+    <div className={`gitv-admin${open ? " is-open" : ""}`} ref={box}>
+      <button type="button" className={`gitv-nav-link gitv-nav-button gitv-admin-toggle${active ? " is-active" : ""}`}
+        aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((v) => !v)}>
+        {t("Admin", "Админка")}{badge ? <span className="unresolved-count">{badge}</span> : null}
+        <span className="gitv-admin-caret" aria-hidden="true">▾</span>
+      </button>
+      <div className="gitv-admin-panel">
+        {items.map((item) => <NavItem key={item.to} {...item} className="gitv-admin-item" />)}
+      </div>
+    </div>
+  );
+}
+
 export function Navbar() {
   const user = useCurrentUser();
   const { t, locale } = useLang();
@@ -85,11 +118,14 @@ export function Navbar() {
         </button>
         <div id="gitv-nav-menu" className={`gitv-nav-menu${open ? " is-open" : ""}`}>
           {links.map(({ label, ...link }) => <NavItem key={label[0]} label={t(...label)} {...link} />)}
-          {user && STAFF_ROLES.includes(user.role) && <NavItem label={t("Analytics", "Аналитика")} to="/analytics" />}
-          {user && STAFF_ROLES.includes(user.role) && <NavItem label={t("Data", "Данные")} to="/data" />}
-          {user?.role === "super_admin" && <NavItem label={t("Bundles", "Связки")} to="/bundles" />}
           {bettor && <NavItem label={points == null ? t("Bets", "Ставки") : `${t("Bets", "Ставки")} · ${points.toLocaleString(locale)}`} to="/bets" />}
-          {editor && <NavItem label={t("Unresolved", "Неразрешённые")} to="/unresolved" badge={unresolved} />}
+          {staff ? (
+            <AdminMenu badge={unresolved} items={[
+              { label: t("Unresolved", "Неразрешённые"), to: "/unresolved", badge: unresolved },
+              { label: t("Data", "Данные"), to: "/data" },
+              { label: t("Analytics", "Аналитика"), to: "/analytics" },
+            ]} />
+          ) : editor && <NavItem label={t("Unresolved", "Неразрешённые")} to="/unresolved" badge={unresolved} />}
           <NavSearch />
         </div>
         {/* Supporting the site; on phones only the icon fits. */}

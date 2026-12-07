@@ -166,3 +166,34 @@ a.gitv-nav-link:hover,
 /* Same width in both languages. */
 .gitv-nav-signin { min-width: 4.2em; justify-content: flex-end; }
 .gitv-nav-button .sign-out-icon { width: 1.35em; height: 1.35em; }
+
+/* Admin pages: a drop-down under one button in the bar. */
+.gitv-admin { position: relative; display: flex; align-self: stretch; }
+.gitv-admin-caret { margin-left: 3px; font-size: 9px; transition: transform .15s; }
+.gitv-admin.is-open .gitv-admin-caret { transform: rotate(180deg); }
+.gitv-admin-panel {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: -10px;
+  z-index: 25;
+  min-width: 170px;
+  padding: 4px 0;
+  border: 1px solid var(--gitv-border);
+  background: var(--gitv-nav-bg);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .35);
+}
+.gitv-admin.is-open .gitv-admin-panel { display: flex; flex-direction: column; }
+.gitv-admin-panel .gitv-nav-link { padding: 8px 12px; }
+.gitv-admin-panel .gitv-nav-link:hover { background: var(--gitv-surface-hover); text-decoration: none; }
+.gitv-admin-panel .gitv-nav-link.is-active { background: var(--gitv-surface-hover); box-shadow: inset 2px 0 var(--gitv-accent); }
+
+@media (max-width: 760px) {
+  /* Inside the phone menu the admin pages are a labelled group, always open. */
+  .gitv-admin { flex-direction: column; align-self: auto; margin-top: 6px; border-top: 1px solid var(--gitv-border); }
+  .gitv-nav-menu .gitv-admin-toggle { min-height: 32px; padding: 0 16px; font-size: 11px; color: var(--gitv-faint); cursor: default; pointer-events: none; }
+  .gitv-nav-menu .gitv-admin-toggle.is-active { box-shadow: none; background: none; }
+  .gitv-admin-caret { display: none; }
+  .gitv-admin-panel { display: flex; flex-direction: column; position: static; min-width: 0; padding: 0; border: 0; box-shadow: none; }
+  .gitv-admin-panel .gitv-nav-link { padding: 0 16px 0 28px; }
+}
