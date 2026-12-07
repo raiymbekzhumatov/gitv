@@ -809,3 +809,27 @@ class AdminAction(SQLModel, table=True):
     action: str  # e.g. "player.name", "tournament.winner"
     summary: str  # what changed, in words
     created_at: datetime = Field(index=True)
+
+
+class HighLowGame(SQLModel, table=True):
+    """One attempt at the High Low mini game (services/high_low.py): a member may play three a day (Moscow time). The
+    game runs here, not in the browser, so the leaderboard can trust the score: the page is told only the two names
+    and the statistic, and the numbers once it has picked. The players met come from a seed of the day and the
+    attempt, so everyone's first game of a day meets the same players."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="user.id", index=True)
+    day: date = Field(index=True)  # the Moscow day it was started on
+    attempt: int  # 1-3 within the day
+    seed: str
+    status: str = "playing"  # playing, over (no lives left), cleared (every player met)
+    score: int = 0
+    lives: int
+    round_no: int = 1  # the round being asked, from 1
+    champion_id: str  # the left player: the previous round's right one (the first player in round 1)
+    challenger_id: str | None = None
+    stat: str | None = None  # services.high_low.STATS key of the round asked
+    used: str  # JSON list of every player met so far
+    deadline: datetime | None = None  # until when the round's pick counts
+    started_at: datetime
+    finished_at: datetime | None = Field(default=None, index=True)

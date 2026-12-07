@@ -67,21 +67,33 @@ export function fetchPlayers(signal?: AbortSignal, scope: Scope = "all") {
   return getJson<PlayerSummary[]>(`/api/v1/players?scope=${scope}`, { signal });
 }
 
-// tournament: limit the statistics to one tournament the player played (scope, since and until are then ignored).
-// since, until (YYYY-MM-DD): count only tournaments that started on or after, on or before those days.
-export function fetchPlayer(id: string, signal?: AbortSignal, scope: Scope = "all", tournament?: string, since?: string, until?: string) {
-  const notFound: Message = tournament ? ["This player didn't play that tournament.", "Игрок не участвовал в этом турнире."]
-    : until ? ["No games in tournaments between those dates.", "Нет игр в турнирах за эти даты."]
-    : since ? ["No games in tournaments since that date.", "Нет игр в турнирах с этой даты."]
-    : scope === "major" ? ["No games in major tournaments (Abyss Cup qualifiers and playoffs, Abyss Fight Club).", "Нет игр в мейджор-турнирах (квалификации и плей-офф Abyss Cup, Abyss Fight Club)."]
-    : ["This player hasn't played an imported match.", "У игрока нет импортированных матчей."];
+// The player page's filters as its address gives them: majors only, one tournament, a date range (YYYY-MM-DD).
+export type PlayerFilters = { scope: Scope; tournament: string; since: string; until: string };
+
+export function playerFilters(params: URLSearchParams): PlayerFilters {
+  const day = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "");
+  return { scope: params.get("major") === "1" ? "major" : "all", tournament: params.get("tournament") ?? "", since: day(params.get("since")), until: day(params.get("until")) };
+}
+
+// The API path of a player's details. tournament: limit the statistics to one tournament the player played
+// (scope, since and until are then ignored). since, until: count only tournaments that started on or after, on or before those days.
+export function playerPath(id: string, { scope, tournament, since, until }: PlayerFilters) {
   const query = new URLSearchParams({ scope });
   if (tournament) query.set("tournament", tournament);
   else {
     if (since) query.set("since", since);
     if (until) query.set("until", until);
   }
-  return getJson<PlayerDetail>(`/api/v1/players/${encodeURIComponent(id)}?${query}`, { signal, notFound });
+  return `/api/v1/players/${encodeURIComponent(id)}?${query}`;
+}
+
+export function fetchPlayer(id: string, signal?: AbortSignal, scope: Scope = "all", tournament?: string, since?: string, until?: string) {
+  const notFound: Message = tournament ? ["This player didn't play that tournament.", "Игрок не участвовал в этом турнире."]
+    : until ? ["No games in tournaments between those dates.", "Нет игр в турнирах за эти даты."]
+    : since ? ["No games in tournaments since that date.", "Нет игр в турнирах с этой даты."]
+    : scope === "major" ? ["No games in major tournaments (Abyss Cup qualifiers and playoffs, Abyss Fight Club).", "Нет игр в мейджор-турнирах (квалификации и плей-офф Abyss Cup, Abyss Fight Club)."]
+    : ["This player hasn't played an imported match.", "У игрока нет импортированных матчей."];
+  return getJson<PlayerDetail>(playerPath(id, { scope, tournament: tournament ?? "", since: since ?? "", until: until ?? "" }), { signal, notFound });
 }
 
 export type Champion = { player: { id: string; name: string }; tournament: { id: string; title: string }; date: string; final_match_id: string; elo: PlayerSummary["elo"] };

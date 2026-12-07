@@ -17,6 +17,7 @@ import { useCurrentUser } from "../auth/useCurrentUser";
 import { isPlayerEditor } from "../auth/client";
 import { useLang } from "../i18n";
 import { Nick } from "../components/PlayerNick";
+import { HighLowIcon } from "../games/HighLowIcon";
 import type { HomeInitial } from "../routes/home";
 
 const CHAMPIONS = 5;
@@ -231,6 +232,26 @@ function Articles({ initial }: { initial: HomeInitial["articles"] }) {
           <Link to="/articles" className="gitv-row-link">{writer ? t("All articles · add", "Все статьи · добавить") : t("All articles", "Все статьи")}</Link>
         </div>
       )}
+    </Card>
+  );
+}
+
+// Mini games: each opens its page. They have no item in the navbar; this card is the way in.
+const GAMES: { to: string; icon: ReactNode; title: [string, string] }[] = [
+  { to: "/games/high-low", icon: <HighLowIcon />, title: ["High Low", "High Low"] },
+];
+
+function Games() {
+  const { t } = useLang();
+  return (
+    <Card>
+      <div className="gitv-card-title tinted">{t("Mini games", "Мини-игры")}</div>
+      {GAMES.map((game) => (
+        <Link to={game.to} className="gitv-row gitv-row-link gitv-headline" key={game.to}>
+          {game.icon}
+          <span>{t(...game.title)}</span>
+        </Link>
+      ))}
     </Card>
   );
 }
@@ -482,6 +503,7 @@ function HomeLayout({ initial }: { initial: HomeInitial }) {
             <TodaysMatches initial={initial.today} />
             <RecentMatches initial={initial.recentMatches} />
             <Articles initial={initial.articles} />
+            <Games />
           </aside>
         </div>
       </div>

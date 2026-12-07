@@ -348,3 +348,4 @@
 .gitv-recent-players b { color: var(--gitv-accent); font-weight: 400; }
 .gitv-recent-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .gitv-recent-tournament { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-icon { flex: none; display: block; }

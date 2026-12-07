@@ -17,6 +17,8 @@ export function PrivacyPage() {
     [t("Members", "Участники"), [
       t("Signing in uses Discord, which shares only your account id and username with GITV: no email. GITV keeps those two, the nickname you chose and your role on the site.",
         "Вход — через Discord, который передаёт GITV только id аккаунта и имя пользователя, без почты. GITV хранит их, выбранный ник и роль на сайте."),
+      t("If you play the High Low mini game, GITV keeps each game's score and when it was played; your nickname and best score appear on its public leaderboard.",
+        "Если вы играете в мини-игру High Low, GITV хранит счёт каждой игры и когда она сыграна; ваш ник и лучший счёт видны в её публичной таблице лидеров."),
     ]],
     [t("Cookies and storage", "Cookie и хранилище"), [
       t("gitv_session — keeps you signed in (only after you sign in; scripts on the page can't read it).",

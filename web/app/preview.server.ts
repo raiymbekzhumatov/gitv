@@ -28,3 +28,14 @@ export async function previewFor(kind: string, id: string | undefined, request: 
     return { ...page, title: null, description: null };
   }
 }
+
+// A public API answer for the page's first render, asked for on the server so search engines and the first paint
+// see the data instead of "Loading…"; null when the API is slow, down or says no (the page then fetches it itself).
+export async function serverJson<T>(path: string): Promise<T | null> {
+  try {
+    const response = await fetch(`${API}${path}`, { signal: AbortSignal.timeout(2000) });
+    return response.ok ? ((await response.json()) as T) : null;
+  } catch {
+    return null;
+  }
+}

@@ -5,7 +5,7 @@ import { Brand } from "../components/Brand";
 import { MajorToggle } from "./MajorToggle";
 import { useLang } from "../i18n";
 import { EloBadge } from "../components/EloBadge";
-import { distinctNames, fetchPlayer, type CharacterCount, type PlayedTournament, type PlayerDetail } from "./api";
+import { distinctNames, fetchPlayer, playerFilters, type CharacterCount, type PlayedTournament, type PlayerDetail } from "./api";
 import "./player-page.css";
 import "./compare.css";
 import { CharactersTab } from "./CharactersTab";
@@ -199,7 +199,9 @@ function MajorChampion({ titles }: { titles: PlayerDetail["major_titles"] }) {
   );
 }
 
-export function PlayerPage({ playerId }: { playerId: string }) {
+// initial: the player as the route's server loader fetched it for this address, or null (navigating inside the site,
+// or the API didn't answer), when the page fetches it itself.
+export function PlayerPage({ playerId, initial }: { playerId: string; initial: PlayerDetail | null }) {
   const l = useLang();
   const { t } = l;
   const [params, setParams] = useSearchParams();
@@ -223,18 +225,17 @@ export function PlayerPage({ playerId }: { playerId: string }) {
   }
 
   const setTab = (name: Tab) => update({ tab: name === "stats" ? "" : name });
-  const major = params.get("major") === "1";
-  const tournament = params.get("tournament") ?? "";
-  const sinceParam = params.get("since") ?? "";
-  const since = /^\d{4}-\d{2}-\d{2}$/.test(sinceParam) ? sinceParam : "";
-  const untilParam = params.get("until") ?? "";
-  const until = /^\d{4}-\d{2}-\d{2}$/.test(untilParam) ? untilParam : "";
+  const { scope, tournament, since, until } = playerFilters(params);
+  const major = scope === "major";
   // The picker's list comes with the player; kept so it stays filled while another tournament loads.
-  const [tournaments, setTournaments] = useState<PlayedTournament[]>([]);
-  const [player, setPlayer] = useState<PlayerDetail | null>(null);
+  const [tournaments, setTournaments] = useState<PlayedTournament[]>(initial?.tournament_list ?? []);
+  const [player, setPlayer] = useState<PlayerDetail | null>(initial);
   const [error, setError] = useState("");
+  // The server's copy is seconds old: the first run keeps it instead of asking again
+  const seeded = useRef(initial != null);
 
   useEffect(() => {
+    if (seeded.current) { seeded.current = false; return; }
     const controller = new AbortController();
     setPlayer(null);
     setError("");
