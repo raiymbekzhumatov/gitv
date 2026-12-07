@@ -14,7 +14,7 @@ export async function loader({ request }: Route.LoaderArgs) {
     // The API down: the main pages alone.
   }
   const paths = [
-    "/", "/players", "/tournaments", "/matches", "/characters", "/articles", "/abyss", "/privacy",
+    "/", "/players", "/tournaments", "/matches", "/characters", "/articles", "/abyss", "/games/high-low", "/privacy",
     ...pages.players.map((id) => `/player/${encodeURIComponent(id)}`),
     ...pages.tournaments.map((id) => `/tournament/${encodeURIComponent(id)}`),
     ...pages.articles.map((id) => `/articles/${id}`),

@@ -26,6 +26,7 @@ export default [
   route("auth/discord", "routes/auth.discord.tsx"),
   route("abyss", "routes/abyss.tsx"),
   route("abyss/:phaseId", "routes/abyss.phase.tsx"),
+  route("games/high-low", "routes/games.high-low.tsx"),
   route("privacy", "routes/privacy.tsx"),
   route("stream-api", "routes/stream-api.tsx"),
   route("robots.txt", "routes/robots[.]txt.ts"),

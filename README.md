@@ -14,6 +14,9 @@ and standings. The site is bilingual (English and Russian).
 - **Characters** — pick rate, ban rate, presence and winrate for every character, split by constellation, with
   filters by organizer, date, major tournaments and prize winners.
 - **Matches** — every game with team compositions, room times, draft order and technical-defeat detection.
+- **Mini games** — High Low (`/games/high-low`): two of the top 50 active players by Elo, one statistic, pick who has
+  the better number; the right one then moves to the left. Signed-in members, three games a day (Moscow time), played out on the server
+  (`api/app/services/high_low.py`) so the public leaderboard (today and all time) can trust the scores.
 - **Spiral Abyss** — floor 12 of every Abyss phase since 1.0 (enemies, HP, resistances, moon blessings, boss
   mechanics; data from alioth.wiki), and on each tournament page the Abyss it was played on.
 - **Community** — Discord sign-in; writers post news and articles;
@@ -50,7 +53,8 @@ Challonge embed page ─┘     (api/app/services)
   `discord_oauth_state` during sign-in and `gitv_session` once signed in. The site says all this to visitors at
   `/privacy`.
 - **Accounts.** Sign-in is Discord only, no passwords. Discord is asked only for `identify` (no email scope).
-  Stored: Discord id and username, the chosen nickname and the role. Discord's access token is used once to read the profile and is not
+  Stored: Discord id and username, the chosen nickname and the role, and the scores of High Low games played (their
+  public leaderboard shows the nickname and best score). Discord's access token is used once to read the profile and is not
   stored. The site token lives in the httpOnly cookie `gitv_session` (path `/api`, SameSite=Lax, Secure on https),
   out of reach of the page's scripts; the browser's local storage keeps only the nickname and role to show.
 - **Players.** Only what tournaments publish: nicknames, matches and results. No real names, birthdays or

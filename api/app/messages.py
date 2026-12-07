@@ -35,6 +35,11 @@ RU = {
     "You can only schedule matches of your own tournaments.": "Расписывать можно только матчи турниров своих организаторов.",
     "No such side in this match.": "В этом матче нет такой стороны.",
     "This player has no page on the site, so they can't be set as the winner.": "У этого игрока нет страницы на сайте, поэтому его нельзя сделать победителем.",
+    # Mini games
+    "You've played all of today's games. Come back tomorrow.": "Сегодняшние игры закончились. Возвращайтесь завтра.",
+    "There aren't enough players for the game yet.": "Для игры пока не хватает игроков.",
+    "You have no game running.": "У вас нет начатой игры.",
+    "This round is over already.": "Этот раунд уже закончился.",
     # Admin
     "No member with this nickname.": "Участника с таким ником нет.",
     "You can't change your own role.": "Свою роль менять нельзя.",
