@@ -211,7 +211,10 @@ function Articles({ initial }: { initial: HomeInitial["articles"] }) {
 
   return (
     <Card>
-      <div className="gitv-card-title tinted">{t("Articles", "Статьи")}</div>
+      <div className="news-column-title gitv-card-title tinted">
+        <span>{t("Articles", "Статьи")}</span>
+        {writer && <Link to="/articles" className="news-column-write">{"+ "}{t("Write", "Написать")}</Link>}
+      </div>
       {!items ? <div className="gitv-row"><small>…</small></div>
         : !items.length ? <div className="gitv-row"><small>{t("No articles yet.", "Статей пока нет.")}</small></div>
         : items.map((item) => (
@@ -294,7 +297,10 @@ function TodaysMatches({ initial }: { initial: HomeInitial["today"] }) {
   const onStream = streams.flatMap((s) => s.matches);
   const scheduled = (items ?? []).filter((m) => !onStream.some((s) => samePair([s.player1.name, s.player2.name], [m.player1.name, m.player2.name])));
   return (
-    <Card><div className="gitv-card-title tinted">{t("Today's Matches", "Матчи дня")}</div>
+    <Card><div className="gitv-card-title tinted news-column-title">
+      <span>{t("Today's Matches", "Матчи дня")}</span>
+      {editor && <Link to="/schedule" className="news-column-write">+ {t("Write", "Написать")}</Link>}
+    </div>
       {streams.map((stream) => (
         <Fragment key={stream.url}>
           <div className="gitv-row gitv-stream">
