@@ -1,13 +1,16 @@
 import type { Route } from "./+types/compare";
 import { ComparePage } from "../player/ComparePage";
 import { metaLang } from "../i18n";
+import { siteMeta } from "../preview";
 
-export function meta({ matches }: Route.MetaArgs) {
+export function meta({ matches, location }: Route.MetaArgs) {
   const t = (en: string, ru: string) => (metaLang(matches) === "ru" ? ru : en);
-  return [
-    { title: t("Compare players · GITV", "Сравнение игроков · GITV") },
-    { name: "description", content: t("Two players' statistics side by side and their head-to-head record.", "Статистика двух игроков рядом и их личные встречи.") },
-  ];
+  return siteMeta(
+    matches,
+    location.pathname,
+    t("Compare Genshin Abyss Players: Head-to-Head · GITV", "Сравнение игроков Бездны Genshin: личные встречи · GITV"),
+    t("Two Genshin Impact Spiral Abyss tournament players side by side: statistics, Elo and their head-to-head record.", "Два игрока турниров по Витой Бездне Genshin Impact рядом: статистика, Эло и личные встречи."),
+  );
 }
 
 export default function Compare({ params }: Route.ComponentProps) {

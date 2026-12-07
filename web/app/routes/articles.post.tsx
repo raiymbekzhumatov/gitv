@@ -18,7 +18,7 @@ export const clientLoader = noPreview;
 
 export function meta({ matches, loaderData }: Route.MetaArgs) {
   const t = (en: string, ru: string) => (metaLang(matches) === "ru" ? ru : en);
-  return previewMeta(loaderData, t("Article · GITV", "Статья · GITV"), t("A GITV article.", "Статья GITV."));
+  return previewMeta(loaderData, t("Genshin Impact Article · GITV", "Статья по Genshin Impact · GITV"), t("A GITV article about Genshin Impact Spiral Abyss.", "Статья GITV о Витой Бездне Genshin Impact."), "Genshin Impact");
 }
 
 export default function Article({ loaderData }: Route.ComponentProps) {

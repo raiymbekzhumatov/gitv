@@ -19,7 +19,7 @@ export const clientLoader = noPreview;
 
 export function meta({ matches, loaderData }: Route.MetaArgs) {
   const t = (en: string, ru: string) => (metaLang(matches) === "ru" ? ru : en);
-  return previewMeta(loaderData, t("Player Statistics · GITV", "Статистика игрока · GITV"), t("Player statistics and match history.", "Статистика игрока и история матчей."));
+  return previewMeta(loaderData, t("Genshin Abyss Player Statistics · GITV", "Статистика игрока Бездны Genshin · GITV"), t("Genshin Impact Spiral Abyss tournament player: Elo rating, statistics and match history.", "Игрок турниров по Витой Бездне Genshin Impact: рейтинг Эло, статистика и история матчей."), t("Genshin Abyss Player Stats", "Игрок Бездны Genshin"));
 }
 
 export default function Player({ params, loaderData }: Route.ComponentProps) {

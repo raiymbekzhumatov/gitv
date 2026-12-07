@@ -12,7 +12,7 @@ export const clientLoader = noPreview;
 
 export function meta({ matches, loaderData }: Route.MetaArgs) {
   const t = (en: string, ru: string) => (metaLang(matches) === "ru" ? ru : en);
-  return previewMeta(loaderData, t("Spiral Abyss phase · GITV", "Сезон Бездны · GITV"), t("Spiral Abyss floor 12: enemies, HP, blessing.", "Витая Бездна, 12 этаж: враги, HP, благословение."));
+  return previewMeta(loaderData, t("Genshin Spiral Abyss Phase · GITV", "Сезон Витой Бездны Genshin · GITV"), t("Genshin Impact Spiral Abyss floor 12: enemies, HP, blessing and tournament stats.", "Витая Бездна Genshin Impact, 12 этаж: враги, HP, благословение и статистика турниров."), "Genshin Impact");
 }
 
 export default function AbyssPhase({ params }: Route.ComponentProps) {

@@ -22,6 +22,7 @@ import { LangProvider, requestLang, type Lang } from "./i18n";
 import { NotFoundPage } from "./not-found/NotFoundPage";
 import { useTooltipPlacement } from "./components/useTooltipPlacement";
 import { NonceContext } from "./nonce";
+import { siteOrigin } from "./preview.server";
 
 // Page views for the site's own analytics (api/app/services/analytics.py): only the path and, on the first page,
 // the referring site; no cookies; nothing at all for browsers asking not to be tracked. Kept here rather than in a
@@ -41,7 +42,35 @@ function countPageView(path: string, referrer: string | null) {
 
 // The language comes with the request, so the first render on the server is already in it.
 export function loader({ request }: Route.LoaderArgs) {
-  return { lang: requestLang(request) };
+  return { lang: requestLang(request), origin: siteOrigin(request) };
+}
+
+// Tells search engines the site's name ("GITV", shown above its results) and what it is about, so a search for
+// "gitv" with the game or the topic finds it. A data block, not a script: the page's CSP doesn't apply to it.
+function siteData(origin: string) {
+  return JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": `${origin}/#website`,
+        name: "GITV",
+        alternateName: ["GITV Abyss", "gitv.xyz"],
+        url: `${origin}/`,
+        description: "Genshin Impact Spiral Abyss tournaments, matches, player Elo ratings and character statistics.",
+        inLanguage: ["en", "ru"],
+        publisher: { "@id": `${origin}/#organization` },
+      },
+      {
+        "@type": "Organization",
+        "@id": `${origin}/#organization`,
+        name: "GITV",
+        url: `${origin}/`,
+        logo: `${origin}/apple-touch-icon.png`,
+        sameAs: ["https://ko-fi.com/abyssgitv"],
+      },
+    ],
+  }).replace(/</g, "\\u003c");
 }
 
 export const links: Route.LinksFunction = () => [
@@ -59,6 +88,7 @@ export const links: Route.LinksFunction = () => [
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const nonce = useContext(NonceContext);
+  const origin = useRouteLoaderData<{ origin: string }>("root")?.origin;
   return (
     <html lang={useRouteLoaderData<{ lang: Lang }>("root")?.lang ?? "en"}>
       <head>
@@ -66,6 +96,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <Meta />
         <Links />
+        {origin && <script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{ __html: siteData(origin) }} />}
       </head>
       <body>
         {children}

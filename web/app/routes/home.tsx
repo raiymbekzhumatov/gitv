@@ -1,6 +1,7 @@
 import type { Route } from "./+types/home";
 import { Welcome } from "../home/welcome";
 import { metaLang } from "../i18n";
+import { siteMeta } from "../preview";
 import { API } from "../preview.server";
 import type { Article } from "../articles/api";
 import type { Champion } from "../player/api";
@@ -30,12 +31,14 @@ async function initial<T>(path: string): Promise<T | null> {
   }
 }
 
-export function meta({ matches }: Route.MetaArgs) {
+export function meta({ matches, location }: Route.MetaArgs) {
   const t = (en: string, ru: string) => (metaLang(matches) === "ru" ? ru : en);
-  return [
-    { title: t("GITV Main page", "GITV Главная") },
-    { name: "description", content: t("GITV: Abyss tournaments, matches and players.", "GITV: турниры, матчи и игроки Abyss.") },
-  ];
+  return siteMeta(
+    matches,
+    location.pathname,
+    t("GITV — Genshin Impact Spiral Abyss Tournaments & Stats", "GITV — турниры и статистика Витой Бездны Genshin Impact"),
+    t("GITV tracks Genshin Impact Spiral Abyss tournaments: live matches, results, player Elo ratings, drafts and character pick, ban and win rates.", "GITV — турниры по Витой Бездне Genshin Impact: матчи в прямом эфире, результаты, рейтинг Эло игроков, драфты, пикрейт, банрейт и винрейт персонажей."), t("GITV — Genshin Impact Abyss tournaments", "GITV — турниры по Бездне Genshin Impact"),
+  );
 }
 
 export async function loader(): Promise<HomeInitial> {

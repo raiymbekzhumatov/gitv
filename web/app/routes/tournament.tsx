@@ -21,7 +21,7 @@ export const clientLoader = noPreview;
 
 export function meta({ matches, loaderData }: Route.MetaArgs) {
   const t = (en: string, ru: string) => (metaLang(matches) === "ru" ? ru : en);
-  return previewMeta(loaderData, t("Tournament · GITV", "Турнир · GITV"), t("Tournament standings, bracket, matches and stats.", "Таблица, сетка, матчи и статистика турнира."));
+  return previewMeta(loaderData, t("Genshin Abyss Tournament · GITV", "Турнир по Бездне Genshin · GITV"), t("Genshin Impact Spiral Abyss tournament: standings, bracket, matches and draft stats.", "Турнир по Витой Бездне Genshin Impact: таблица, сетка, матчи и статистика драфтов."), t("Genshin Abyss Tournament", "Турнир по Бездне Genshin"));
 }
 
 export default function Tournament({ params, loaderData }: Route.ComponentProps) {

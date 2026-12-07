@@ -1,15 +1,18 @@
 import type { Route } from "./+types/tournaments";
 import { TournamentsPage } from "../tournament/TournamentsPage";
 import { metaLang } from "../i18n";
+import { siteMeta } from "../preview";
 import { API } from "../preview.server";
 import type { TournamentRow } from "../tournament/api";
 
-export function meta({ matches }: Route.MetaArgs) {
+export function meta({ matches, location }: Route.MetaArgs) {
   const t = (en: string, ru: string) => (metaLang(matches) === "ru" ? ru : en);
-  return [
-    { title: t("Tournaments · GITV", "Турниры · GITV") },
-    { name: "description", content: t("Every imported tournament with its winner and places.", "Все турниры с победителями и местами.") },
-  ];
+  return siteMeta(
+    matches,
+    location.pathname,
+    t("Genshin Impact Spiral Abyss Tournaments · GITV", "Турниры по Витой Бездне Genshin Impact · GITV"),
+    t("All Genshin Impact Spiral Abyss tournaments: winners, places, brackets, matches and draft statistics.", "Все турниры по Витой Бездне Genshin Impact: победители, места, сетки, матчи и статистика драфтов."),
+  );
 }
 
 // The list the page needs is asked for here, on the server, so the first render has the tournaments on screen

@@ -2,18 +2,21 @@ import { redirect } from "react-router";
 import type { Route } from "./+types/matches";
 import { MatchesPage, PAGE_SIZE } from "../match/MatchesPage";
 import { metaLang } from "../i18n";
+import { siteMeta } from "../preview";
 import { API } from "../preview.server";
 import type { GroupedMatches, TournamentItem } from "../match/api";
 
 // What the page starts with: the matches of the requested page and the tournaments for its dropdown.
 export type MatchesInitial = { list: GroupedMatches | null; tournaments: TournamentItem[] };
 
-export function meta({ matches }: Route.MetaArgs) {
+export function meta({ matches, location }: Route.MetaArgs) {
   const t = (en: string, ru: string) => (metaLang(matches) === "ru" ? ru : en);
-  return [
-    { title: t("Matches · GITV", "Матчи · GITV") },
-    { name: "description", content: t("Imported tournament matches.", "Матчи турниров.") },
-  ];
+  return siteMeta(
+    matches,
+    location.pathname,
+    t("Genshin Impact Abyss Tournament Matches · GITV", "Матчи турниров по Бездне Genshin Impact · GITV"),
+    t("Genshin Impact Spiral Abyss tournament matches: results, clear times, teams, picks and bans.", "Матчи турниров по Витой Бездне Genshin Impact: результаты, время прохождения, отряды, пики и баны."),
+  );
 }
 
 // A tournament's matches live on its page: old /matches?tournament=<id> links go there.

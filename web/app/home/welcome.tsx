@@ -487,7 +487,7 @@ function HomeLayout({ initial }: { initial: HomeInitial }) {
     <div className="gitv-frame">
       <Navbar />
       <div className="gitv-content">
-        <Brand />
+        <Brand home />
         <div className="gitv-columns">
           <aside>
             <TopPickPromo initial={initial.topPick} />

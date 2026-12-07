@@ -1,6 +1,7 @@
 import type { Route } from "./+types/characters";
 import { CharactersPage } from "../character/CharactersPage";
 import { metaLang } from "../i18n";
+import { siteMeta } from "../preview";
 import { API } from "../preview.server";
 import { filterQuery, type CharacterTable, type TableFilters } from "../character/api";
 
@@ -11,12 +12,14 @@ function clamp(value: string | null, fallback: number) {
   return value !== null && value !== "" && Number.isInteger(parsed) && parsed >= 0 && parsed <= 6 ? parsed : fallback;
 }
 
-export function meta({ matches }: Route.MetaArgs) {
+export function meta({ matches, location }: Route.MetaArgs) {
   const t = (en: string, ru: string) => (metaLang(matches) === "ru" ? ru : en);
-  return [
-    { title: t("Characters · GITV", "Персонажи · GITV") },
-    { name: "description", content: t("Pick, ban and win rates of every character.", "Пикрейт, банрейт и винрейт всех персонажей.") },
-  ];
+  return siteMeta(
+    matches,
+    location.pathname,
+    t("Genshin Abyss Character Pick, Ban & Win Rates · GITV", "Пикрейт, банрейт и винрейт персонажей Genshin · GITV"),
+    t("Pick, ban and win rates of every Genshin Impact character in Spiral Abyss tournaments, with constellations and the players who use them.", "Пикрейт, банрейт и винрейт всех персонажей Genshin Impact в турнирах по Витой Бездне: созвездия и игроки, которые их берут."),
+  );
 }
 
 // The table the page needs is asked for here, on the server, so the first render has the characters on screen

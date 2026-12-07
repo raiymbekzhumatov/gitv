@@ -1,15 +1,18 @@
 import type { Route } from "./+types/players";
 import { PlayersPage } from "../player/PlayersPage";
 import { metaLang } from "../i18n";
+import { siteMeta } from "../preview";
 import { API } from "../preview.server";
 import type { PlayerSummary } from "../player/api";
 
-export function meta({ matches }: Route.MetaArgs) {
+export function meta({ matches, location }: Route.MetaArgs) {
   const t = (en: string, ru: string) => (metaLang(matches) === "ru" ? ru : en);
-  return [
-    { title: t("Players · GITV", "Игроки · GITV") },
-    { name: "description", content: t("Everyone who played an imported tournament match.", "Все, кто играл в матчах турниров.") },
-  ];
+  return siteMeta(
+    matches,
+    location.pathname,
+    t("Genshin Impact Abyss Players & Elo Rating · GITV", "Игроки и рейтинг Эло турниров Genshin Impact · GITV"),
+    t("Every Genshin Impact Spiral Abyss tournament player with Elo rating, match and game win rates, tournaments played and places.", "Все игроки турниров по Витой Бездне Genshin Impact: рейтинг Эло, винрейт матчей и игр, сыгранные турниры и места."),
+  );
 }
 
 // The list the page needs is asked for here, on the server, so the first render has the players on screen
