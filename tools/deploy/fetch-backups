@@ -1,0 +1,54 @@
+#!/bin/bash
+# Fetches the server's nightly database copies (gitv-backup, kept there 14 days) to this Mac, so a lost server disk
+# doesn't lose them too. Run weekly by launchd (gitv.fetch-backups.plist, see tools/deploy/README.md); it can also
+# be run by hand. Here every copy of the last 30 days is kept, then one a week (Monday's) for a year.
+set -euo pipefail
+
+SERVER=root@89.124.113.36
+KEY=~/.ssh/gitv_server
+DEST=~/gitv-backups
+KEEP_ALL_DAYS=30
+KEEP_WEEKLY_DAYS=365
+
+# Run by launchd, it writes to a log; by hand, to the terminal.
+[[ -t 1 ]] || exec >>~/Library/Logs/gitv-fetch-backups.log 2>&1
+
+fail() {
+  echo "$(date '+%F %T') FAILED: $*" >&2
+  osascript -e "display notification \"$*\" with title \"GITV backups\"" 2>/dev/null || true
+  exit 1
+}
+trap 'fail "line $LINENO exited with $?"' ERR
+
+mkdir -p "$DEST"
+chmod 700 "$DEST"
+
+rsync -a --include='gitv-????-??-??.db.gz' --exclude='*' \
+  -e "ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=30" \
+  "$SERVER:/opt/gitv/backups/" "$DEST/" || fail "rsync from the server failed"
+
+# Every copy must be a whole gzip file, or the fetch didn't work.
+latest=
+for f in "$DEST"/gitv-????-??-??.db.gz; do
+  [[ -e $f ]] || fail "no copies in $DEST"
+  gzip -t "$f" 2>/dev/null || fail "$(basename "$f") is damaged"
+  latest=$f
+done
+
+# A server whose backup stopped would leave only old copies to fetch.
+age_days=$((($(date +%s) - $(stat -f %m "$latest")) / 86400))
+((age_days <= 3)) || fail "the newest copy, $(basename "$latest"), is $age_days days old"
+
+# Thin the old ones out.
+now=$(date +%s)
+for f in "$DEST"/gitv-????-??-??.db.gz; do
+  d=$(basename "$f" .db.gz)
+  d=${d#gitv-}
+  ts=$(date -j -f %Y-%m-%d "$d" +%s)
+  age=$(((now - ts) / 86400))
+  if ((age > KEEP_WEEKLY_DAYS)) || { ((age > KEEP_ALL_DAYS)) && [[ $(date -j -f %Y-%m-%d "$d" +%u) != 1 ]]; }; then
+    rm -f "$f"
+  fi
+done
+
+echo "$(date '+%F %T') OK: newest $(basename "$latest"), $(ls "$DEST" | wc -l | tr -d ' ') copies, $(du -sh "$DEST" | cut -f1) in $DEST"
