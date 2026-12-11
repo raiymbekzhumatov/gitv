@@ -53,6 +53,7 @@ from .abyss import maybe_fetch_abyss
 from .catalog import import_catalog
 from .challonge import challonge_link, fetch_challonge, site_match_winners, stored_results
 from .darte import API
+from .discord_players import refresh_names
 from .draft_actions import TimesResult, fetch_draft_actions, fetch_init, refresh_times
 from .draft_links import fetch_draft_links, fetch_match
 from .draft_systems import fetch_draft_systems
@@ -204,6 +205,12 @@ def sync(session: Session, cookie: str | None = None) -> SyncResult:
     except (ValueError, KeyError, TypeError) as e:
         session.rollback()
         result.errors.append(f"aspig characters: {e}")
+    # The players' Discord names on the draft site, a batch at a time, for the stream API's Discord lookups
+    try:
+        refresh_names(session)
+    except (httpx.HTTPError, ValueError, KeyError) as e:
+        session.rollback()
+        result.errors.append(f"discord names: {e}")
     # New Spiral Abyss phases from alioth.wiki, at most once a day; checked on the 24th (services/abyss.py).
     try:
         abyss = maybe_fetch_abyss(session, notify=tell_owner)

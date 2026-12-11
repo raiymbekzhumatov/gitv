@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router";
-import { banUser, clearSession, grantBetTester, issueApiKey, listApiKeys, renameApiKey, revokeApiKey, type ApiKey, grantOrganizer, listBetTesters, listOrganizers, revokeBetTester, memberOrganizers, NICKNAME_HINT, NICKNAME_HINT_RU, NICKNAME_PATTERN, revokeOrganizer, ROLE_LABELS, ROLE_LABELS_RU, setRole, signOutEverywhere, unbanUser, updateNickname, type AssignableRole, type OrganizerOption, type Role } from "../auth/client";
+import { Link, useSearchParams } from "react-router";
+import { banUser, clearSession, CONNECT_DISCORD_URL, disconnectDiscord, myDiscord, type DiscordLink, grantBetTester, issueApiKey, listApiKeys, renameApiKey, revokeApiKey, type ApiKey, grantOrganizer, listBetTesters, listOrganizers, revokeBetTester, memberOrganizers, NICKNAME_HINT, NICKNAME_HINT_RU, NICKNAME_PATTERN, revokeOrganizer, ROLE_LABELS, ROLE_LABELS_RU, setRole, signOutEverywhere, unbanUser, updateNickname, type AssignableRole, type OrganizerOption, type Role } from "../auth/client";
 import { useLang } from "../i18n";
 import { useAuth } from "../auth/useCurrentUser";
 import { Navbar } from "../components/Navbar";
@@ -436,6 +436,83 @@ function ApiKeysForm() {
 }
 
 // Signing out here, or on every device at once (after a confirm: it can't be undone from here).
+// How "Connect Discord" went (api/app/services/discord_players.py link_user), shown once on coming back.
+const LINK_RESULTS: Record<string, { ok: boolean; text: [string, string] }> = {
+  linked: { ok: true, text: ["Discord connected: bots can now find your player by it.", "Discord подключён: боты теперь найдут вашего игрока по нему."] },
+  already: { ok: true, text: ["Your Discord is already connected; its username is up to date.", "Discord уже подключён, юзернейм обновлён."] },
+  none: { ok: false, text: ["No player on the tournament site has this Discord account. Play there under it, or ask an admin to connect you.", "Ни у одного игрока турнирного сайта нет этого Discord. Сыграйте там под ним или попросите админа подключить вас."] },
+  ambiguous: { ok: false, text: ["Several players on the tournament site have this Discord account, so none was chosen. Ask an admin to connect the right one.", "Этот Discord указан у нескольких игроков турнирного сайта, поэтому никто не выбран. Попросите админа подключить нужного."] },
+  taken: { ok: false, text: ["This player is already connected to another GITV account. That connection stays; ask an admin if it's wrong.", "Этот игрок уже подключён к другому аккаунту GITV. Та связь сохранена; если она ошибочна, напишите админу."] },
+};
+
+function DiscordBox() {
+  const { t, date } = useLang();
+  const [params, setParams] = useSearchParams();
+  const [link, setLink] = useState<DiscordLink | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    myDiscord().then(setLink).catch((err) => setResult({ ok: false, text: err.message }));
+  }, []);
+
+  useEffect(() => {
+    const code = params.get("discord");
+    if (!code) return;
+    const known = LINK_RESULTS[code];
+    if (known) setResult({ ok: known.ok, text: t(...known.text) });
+    setParams((p) => { p.delete("discord"); return p; }, { replace: true });
+  }, [params]);
+
+  async function disconnect() {
+    setSaving(true);
+    try {
+      setLink(await disconnectDiscord());
+      setConfirming(false);
+      setResult({ ok: true, text: t("Discord disconnected: bots no longer find your player by it.", "Discord отключён: боты больше не находят вашего игрока по нему.") });
+    } catch (err) {
+      setResult({ ok: false, text: err instanceof Error ? err.message : t("Something went wrong. Try again.", "Что-то пошло не так. Попробуйте ещё раз.") });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!link) return result ? <div className="profile-edit-error" role="alert">{result.text}</div> : null;
+  return (
+    <div className="profile-discord-box">
+      <div className="profile-discord-title">Discord</div>
+      {link.player ? (
+        <>
+          <div className="profile-discord-line">
+            <strong>@{link.username}</strong>
+            {" · "}{t("player", "игрок")} <Link to={`/player/${link.player.id}`}>{link.player.name}</Link>
+          </div>
+          <div className="profile-discord-meta">{t("Confirmed by Discord", "Подтверждено Discord")}: {date(link.confirmed_at)}</div>
+          {confirming ? (
+            <div className="profile-confirm" role="alertdialog" aria-label={t("Confirm disconnecting Discord", "Подтвердите отключение Discord")}>
+              <span>{t("Disconnect Discord? Bots won't find your player by it.", "Отключить Discord? Боты перестанут находить вашего игрока по нему.")}</span>
+              <button type="button" className="profile-action profile-action--danger" onClick={disconnect} disabled={saving} autoFocus>{t("Disconnect", "Отключить")}</button>
+              <button type="button" className="profile-action profile-action--quiet" onClick={() => setConfirming(false)} disabled={saving}>{t("Cancel", "Отмена")}</button>
+            </div>
+          ) : (
+            <button type="button" className="profile-signout" onClick={() => { setConfirming(true); setResult(null); }}>{t("Disconnect Discord", "Отключить Discord")}</button>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="profile-discord-meta">
+            {t("Connect your Discord to your tournament player so Discord bots find your stats by an @mention.",
+               "Подключите Discord к своему игроку, чтобы Discord-боты находили вашу статистику по @упоминанию.")}
+          </div>
+          <a href={CONNECT_DISCORD_URL} className="profile-signin">{t("Connect Discord", "Подключить Discord")}</a>
+        </>
+      )}
+      {result && <div className={result.ok ? "profile-edit-success" : "profile-edit-error"} role="status">{result.text}</div>}
+    </div>
+  );
+}
+
 function SignOutButtons() {
   const { t } = useLang();
   const [confirming, setConfirming] = useState(false);
@@ -503,6 +580,7 @@ export function ProfilePage() {
                     : user.organizers?.length ? <span className="profile-badge">{t("Organizer", "Организатор")}</span> : null}
                   {user.bet_tester && <span className="profile-badge">{t("Bet tester", "Тестер ставок")}</span>}
                 </div>
+                <DiscordBox />
                 <SignOutButtons />
               </section>
             ) : null}

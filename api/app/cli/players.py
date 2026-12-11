@@ -45,3 +45,33 @@ def add_player(name: str, challonge_names: list[str]) -> None:
         except ValueError as e:
             raise SystemExit(str(e)) from e
     print(f"{name}: player {pid}.")
+
+
+def fetch_discord_names(everyone: bool) -> None:
+    """Reads the players' Discord names from the draft site now (the sync reads a batch at a time); everyone: all due
+    at once instead of one batch."""
+    from ..services.discord_players import refresh_names
+
+    with Session(engine) as session:
+        print(f"{refresh_names(session, limit=None if everyone else 150)} profiles read.")
+
+
+def tie_discord(nickname: str, player: str | None) -> None:
+    """Ties the GITV account `nickname` (signed in with Discord) to a tournament player by hand, for when its Discord
+    username isn't the one the draft site shows; player None unties it."""
+    from sqlalchemy.exc import IntegrityError
+    from sqlmodel import func, select
+
+    from ..models import User
+
+    with Session(engine) as session:
+        user = session.exec(select(User).where(func.lower(User.nickname) == nickname.lower())).first()
+        if user is None:
+            raise SystemExit(f"No GITV account {nickname}.")
+        user.player_id = find_player(session, player) if player else None
+        session.add(user)
+        try:
+            session.commit()
+        except IntegrityError as e:
+            raise SystemExit("That player is another account's already; untie it first.") from e
+        print(f"{user.nickname}: {'player ' + user.player_id if user.player_id else 'untied'}.")

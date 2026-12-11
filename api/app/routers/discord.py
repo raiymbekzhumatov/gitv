@@ -2,7 +2,7 @@
 
 import re
 import secrets
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 from urllib.parse import quote, urlencode
 
@@ -20,6 +20,7 @@ from ..database import SessionDep
 from ..models import NICKNAME_PATTERN, User, UserPublic
 from ..rate_limit import rate_limit
 from ..security import CSRF_HEADER, clear_session_cookie, create_access_token, set_session_cookie
+from ..services.discord_players import link_user
 
 router = APIRouter(prefix="/auth/discord", tags=["login"])
 
@@ -27,6 +28,8 @@ AUTHORIZE_URL = "https://discord.com/oauth2/authorize"
 TOKEN_URL = "https://discord.com/api/oauth2/token"
 ME_URL = "https://discord.com/api/users/@me"
 STATE_COOKIE = "discord_oauth_state"
+# Set by "Connect Discord" on the profile page: after signing in, tie the account to the player it is.
+LINK_COOKIE = "discord_oauth_link"
 # A new Discord user gets 10 minutes to choose a nickname before the account is created.
 SIGNUP_PURPOSE = "discord_signup"
 SIGNUP_MINUTES = 10
@@ -41,6 +44,7 @@ def back_to_frontend(fragment: str) -> RedirectResponse:
     # The fragment (after #) is never sent to a server, so the token stays out of logs.
     response = RedirectResponse(f"{settings.frontend_url}/auth/discord#{fragment}")
     response.delete_cookie(STATE_COOKIE)
+    response.delete_cookie(LINK_COOKIE)
     return response
 
 
@@ -69,7 +73,7 @@ def sign_in(response: Response, user: User) -> None:
 
 # Per client address: sign-in is the one thing anyone can call without an account.
 @router.get("/login", dependencies=[Depends(rate_limit("login", 20, 600))])
-async def discord_login(prompt: Literal["none", "consent"] = "none"):
+async def discord_login(prompt: Literal["none", "consent"] = "none", link: bool = False):
     state = secrets.token_urlsafe(32)
     params = {
         "response_type": "code",
@@ -83,14 +87,17 @@ async def discord_login(prompt: Literal["none", "consent"] = "none"):
     }
     # Discord separates scopes with %20, so quote (not quote_plus) the query.
     response = RedirectResponse(f"{AUTHORIZE_URL}?{urlencode(params, quote_via=quote)}")
-    response.set_cookie(
-        STATE_COOKIE,
-        state,
-        max_age=600,
-        httponly=True,
-        secure=settings.frontend_url.startswith("https://"),
-        samesite="lax",
-    )
+    cookie = {
+        "max_age": 600,
+        "httponly": True,
+        "secure": settings.frontend_url.startswith("https://"),
+        "samesite": "lax",
+    }
+    response.set_cookie(STATE_COOKIE, state, **cookie)
+    if link:
+        response.set_cookie(LINK_COOKIE, "1", **cookie)
+    else:
+        response.delete_cookie(LINK_COOKIE)
     return response
 
 
@@ -104,7 +111,10 @@ async def discord_callback(
 ):
     if error and error != "access_denied":
         # Discord wants the approval screen after all (prompt=none can't skip it): ask again with consent.
-        response = RedirectResponse(f"{settings.frontend_url}{settings.api_prefix}/auth/discord/login?prompt=consent")
+        link = "&link=1" if request.cookies.get(LINK_COOKIE) else ""
+        response = RedirectResponse(
+            f"{settings.frontend_url}{settings.api_prefix}/auth/discord/login?prompt=consent{link}"
+        )
         response.delete_cookie(STATE_COOKIE)
         return response
     if error or not code:
@@ -151,12 +161,17 @@ async def discord_callback(
         )
     if user.disabled:
         return back_to_frontend("error=banned")
-    if user.discord_username != profile["username"]:
-        user.discord_username = profile["username"]
-        session.add(user)
-        session.commit()
+    # Discord has just confirmed who they are: a renamed account's new username replaces the old one everywhere.
+    user.discord_username = profile["username"]
+    user.discord_confirmed_at = datetime.now(UTC)
+    session.add(user)
+    session.commit()
+    fragment = "signed_in=1"
+    if request.cookies.get(LINK_COOKIE):
+        # "Connect Discord": tie the account to the tournament player it is; the profile page tells how it went.
+        fragment += f"&link={link_user(session, user)}"
 
-    response = back_to_frontend("signed_in=1")
+    response = back_to_frontend(fragment)
     sign_in(response, user)
     return response
 
@@ -184,6 +199,7 @@ def discord_register(data: DiscordSignup, session: SessionDep, response: Respons
         nickname=data.nickname,
         discord_id=payload["discord_id"],
         discord_username=payload.get("discord_username"),
+        discord_confirmed_at=datetime.now(UTC),
     )
     session.add(user)
     try:

@@ -198,13 +198,32 @@ const GROUPS: { id: string; title: Pair; intro: Pair; endpoints: Endpoint[] }[] 
         params: [{ name: "q", where: "query", type: "string", text: ["Part of a nickname.", "Часть ника."] }],
         example: "/players?q=dze", response: "search",
       },
+      {
+        id: "resolve-discord", path: "/players/resolve-discord",
+        title: ["Player by Discord", "Игрок по Discord"],
+        about: ["For Discord bots: the player behind a Discord account, by the user id an @mention carries or by the exact username. Finds players who connected their Discord on their GITV profile; a new username counts from their next GITV sign-in. Discord ids are never in any answer.",
+          "Для Discord-ботов: игрок по аккаунту Discord — по id пользователя из @упоминания или по точному юзернейму. Находятся игроки, подключившие Discord в профиле GITV; новый юзернейм учитывается после их следующего входа на GITV. Discord id не возвращается ни в одном ответе."],
+        params: [
+          { name: "discord_user_id", where: "query", type: "string", text: ["The Discord user id. Give this or discord_username, not both.", "id пользователя Discord. Либо он, либо discord_username, не оба."] },
+          { name: "discord_username", where: "query", type: "string", text: ["The exact Discord username, with or without @, any case.", "Точный юзернейм Discord, с @ или без, регистр не важен."] },
+        ],
+        example: "/players/resolve-discord?discord_username=dzen_example", response: "resolveDiscord",
+        fields: [
+          ["player.id", "Use it with the other endpoints.", "Его и передавайте в остальные запросы."],
+          ["player.profile_url", "The player's page on GITV.", "Страница игрока на GITV."],
+          ["player.discord", "{username} without @, or null when no Discord is connected. The same object is in /stats and /stats/recent.", "{username} без @ или null, если Discord не подключён. Тот же объект есть в /stats и /stats/recent."],
+          ["404 / 409", "No player tied to that account / several players known by that username.", "Никто не привязан к аккаунту / под этим юзернеймом несколько игроков."],
+        ],
+      },
     ],
   },
 ];
 
 const ERRORS: [string, Pair][] = [
+  ["400", ["resolve-discord: neither or both of its parameters, or one that can't be a Discord id or username.", "resolve-discord: не передан ни один параметр или оба, либо значение не похоже на id или юзернейм Discord."]],
   ["401", ["No key, a wrong one or a revoked one.", "Нет ключа, ключ неверный или отозван."]],
   ["404", ["No such player, or no rated matches for an Elo request.", "Нет такого игрока или у него нет матчей с рейтингом (для запросов Эло)."]],
+  ["409", ["resolve-discord: several players are known by that Discord username.", "resolve-discord: под этим юзернеймом Discord известны несколько игроков."]],
   ["422", ["A parameter out of range, or the same player twice in a pair.", "Параметр вне допустимых значений или один и тот же игрок дважды."]],
   ["429", ["Over 600 requests a minute on one key; Retry-After says when to come back.", "Больше 600 запросов в минуту с одного ключа; Retry-After скажет, когда можно снова."]],
 ];

@@ -46,6 +46,11 @@ class User(UserBase, table=True):
     discord_id: str = Field(unique=True, index=True)
     # Refreshed on every Discord sign-in, since people can rename themselves on Discord.
     discord_username: str | None = None
+    # When Discord last confirmed discord_id and discord_username (each sign-in)
+    discord_confirmed_at: datetime | None = None
+    # The tournament player (site user id, matchplayer.user_id) this account is, tied with "Connect Discord" when the
+    # Discord username is the one the draft site knows them by (services/discord_players.py). One account per player.
+    player_id: str | None = Field(default=None, unique=True, index=True)
     role: Role = Role.user
     # Banned by an admin: can't sign in, and existing sessions stop working.
     disabled: bool = False
@@ -400,6 +405,16 @@ class TournamentPlayer(SQLModel, table=True):
     user_id: str = Field(primary_key=True)  # the site's user id (matchplayer.user_id)
     discord_name: str | None = None
     full_name: str | None = None
+
+
+class DiscordName(SQLModel, table=True):
+    """A draft-site account's Discord username as its public profile shows it now (GET /users/profile/<id>), checked
+    again now and then (services/discord_players.py): how the stream API finds a player by their Discord name. Kept
+    apart from tournamentplayer, whose names tie Challonge brackets."""
+
+    user_id: str = Field(primary_key=True)  # the site's user id (matchplayer.user_id)
+    name: str | None = Field(default=None, index=True)  # lower case; None when the profile has none or is gone
+    checked_at: datetime
 
 
 class ChallongeAlias(SQLModel, table=True):

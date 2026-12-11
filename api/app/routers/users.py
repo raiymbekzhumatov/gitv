@@ -1,5 +1,6 @@
 """The current user."""
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -12,7 +13,9 @@ from ..dependencies import get_current_active_user
 from ..models import NICKNAME_PATTERN, User, UserPublic
 from ..rate_limit import rate_limit
 from ..security import clear_session_cookie
+from ..services.discord_players import unlink_user
 from ..services.organizers import user_organizers
+from ..services.player_names import display_names, merges
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -70,3 +73,37 @@ def sign_out_everywhere(
     session.add(current_user)
     session.commit()
     clear_session_cookie(response)
+
+
+class LinkedPlayer(BaseModel):
+    id: str
+    name: str
+
+
+class DiscordLink(BaseModel):
+    """The member's Discord account as GITV knows it (never its id) and the tournament player it's tied to."""
+
+    username: str | None
+    confirmed_at: datetime | None
+    player: LinkedPlayer | None
+
+
+def discord_link(session: SessionDep, user: User) -> DiscordLink:
+    player = None
+    if user.player_id:
+        pid = merges(session).get(user.player_id, user.player_id)
+        player = LinkedPlayer(id=pid, name=display_names(session).get(pid, pid))
+    return DiscordLink(username=user.discord_username, confirmed_at=user.discord_confirmed_at, player=player)
+
+
+@router.get("/me/discord", response_model=DiscordLink)
+def read_my_discord(current_user: Annotated[User, Depends(get_current_active_user)], session: SessionDep):
+    """Tying happens on "Connect Discord": a Discord sign-in (routers/discord.py, ?link=1)."""
+    return discord_link(session, current_user)
+
+
+@router.delete("/me/discord", response_model=DiscordLink)
+def disconnect_my_discord(current_user: Annotated[User, Depends(get_current_active_user)], session: SessionDep):
+    """Unties the account from its player: the stream API finds them by neither their Discord id nor username."""
+    unlink_user(session, current_user)
+    return discord_link(session, current_user)

@@ -22,6 +22,15 @@
 .profile-edit-hint, .profile-edit-error { margin: 5px 0 8px; font-size: 12px; color: var(--gitv-faint); }
 .profile-edit-error { color: var(--gitv-loss); }
 .profile-discord { margin-top: 1px; font-size: 12px; color: var(--gitv-faint); }
+/* Discord tied to the tournament player (DiscordBox) */
+.profile-discord-box { margin: 4px 0 14px; padding: 12px 14px; border: 1px solid var(--gitv-border); background: var(--gitv-surface); max-width: 560px; }
+.profile-discord-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--gitv-muted); margin-bottom: 6px; }
+.profile-discord-line { font-size: 14px; color: var(--gitv-text-soft); }
+.profile-discord-line strong { color: var(--gitv-text); }
+.profile-discord-line a { color: var(--gitv-accent); text-decoration: none; }
+.profile-discord-line a:hover { text-decoration: underline; }
+.profile-discord-meta { margin-top: 4px; font-size: 12px; color: var(--gitv-faint); }
+.profile-discord-box .profile-signout, .profile-discord-box .profile-signin { margin-top: 10px; }
 /* Staff boxes side by side; stacked on narrow screens. */
 .profile-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: start; }
 @media (max-width: 760px) { .profile-panels { grid-template-columns: minmax(0, 1fr); } }

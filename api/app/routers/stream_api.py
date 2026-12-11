@@ -17,6 +17,7 @@ from ..models import ApiKey
 from ..rate_limit import limiter, too_many
 from ..services import api_keys
 from ..services.challonge import normalize
+from ..services.discord_players import DISCORD_ID, clean_username, discord_username, find_by_id, find_by_username
 from ..services.player_names import display_names, merges, name_book
 from ..services.player_views import major_titles
 from ..services.stats import detail, elo_ratings, head_to_head, player_tournaments, snapshot
@@ -66,6 +67,17 @@ def find(session, snap: Snapshot, ref: str) -> str:
 
 def who(session, snap: Snapshot, pid: str) -> dict:
     return {"id": pid, "name": display_names(session).get(pid, snap.players[pid].name)}
+
+
+def card(session, snap: Snapshot, pid: str) -> dict:
+    """who() with the link to the player's page and their Discord username (never the id: GITV keeps that to itself),
+    or discord None when it isn't known."""
+    name = discord_username(session, pid)
+    return {
+        **who(session, snap, pid),
+        "profile_url": f"{settings.frontend_url.rstrip('/')}/player/{pid}",
+        "discord": {"username": name} if name else None,
+    }
 
 
 def opponent(session, snap: Snapshot, side: str | None) -> dict | None:
@@ -165,6 +177,31 @@ def search_players(session: SessionDep, q: Annotated[str, Query(min_length=1, ma
     return [{"id": pid, "name": shown, "matches": -m} for _, m, _, pid, shown in hits[:SEARCH_LIMIT]]
 
 
+@router.get("/players/resolve-discord")
+def resolve_discord(session: SessionDep, discord_user_id: str | None = None, discord_username: str | None = None):
+    """The player behind a Discord account, for bots: by the user id an @mention carries, or by the exact username
+    (any case, with or without @). One of the two, not both. 404 when no player is tied to it, 409 when several
+    are known by that username."""
+    if (discord_user_id is None) == (discord_username is None):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Give discord_user_id or discord_username.")
+    if discord_user_id is not None:
+        if not DISCORD_ID.fullmatch(discord_user_id.strip()):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Not a Discord user id.")
+        found = find_by_id(session, discord_user_id.strip())
+    else:
+        name = clean_username(discord_username)
+        if name is None:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Not a Discord username.")
+        found = find_by_username(session, name)
+    snap = snapshot(session)
+    found = {pid for pid in found if pid in snap.players}
+    if not found:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No player is tied to this Discord account.")
+    if len(found) > 1:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Several players go by this Discord username.")
+    return {"player": card(session, snap, found.pop())}
+
+
 @router.get("/players/{player}/elo")
 def player_elo(player: str, session: SessionDep):
     """The player's Elo now: rating, peak, place among active players and everyone, tier, last change."""
@@ -229,7 +266,7 @@ def player_stats(player: str, session: SessionDep):
     """Everything the site counts for the player, over every tournament."""
     snap = snapshot(session)
     pid = find(session, snap, player)
-    return {"player": who(session, snap, pid), "period": None, **stats(session, snap, snap.players[pid], titles=True)}
+    return {"player": card(session, snap, pid), "period": None, **stats(session, snap, snap.players[pid], titles=True)}
 
 
 @router.get("/players/{player}/stats/recent")
@@ -242,7 +279,7 @@ def player_recent_stats(player: str, session: SessionDep, days: Days = RECENT_DA
     snap = snapshot(session, "all", since)
     pd = snap.players.get(pid) or PlayerData(id=pid, name=everything.players[pid].name)
     return {
-        "player": who(session, everything, pid),
+        "player": card(session, everything, pid),
         "period": {"days": days, "since": since},
         **stats(session, snap, pd, titles=False),
     }

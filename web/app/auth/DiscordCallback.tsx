@@ -39,8 +39,10 @@ export function DiscordCallback() {
       setError(t(...(messages[params.get("error") ?? ""] ?? messages.discord)));
       return;
     }
+    // "Connect Discord" came from the profile page, which says how the tie went.
+    const link = params.get("link");
     finishSignIn()
-      .then(() => navigate("/", { replace: true }))
+      .then(() => navigate(link ? `/profile?discord=${encodeURIComponent(link)}` : "/", { replace: true }))
       .catch(() => setError(t(...messages.discord)));
   }, [navigate]);
 

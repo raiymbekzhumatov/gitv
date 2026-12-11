@@ -2,6 +2,16 @@
 // data as of November 2026, lists cut to two entries. Regenerate when an answer changes shape.
 
 export const EXAMPLES = {
+  "resolveDiscord": {
+    "player": {
+      "id": "689232f498475bdb813d4fff",
+      "name": "Dzen",
+      "profile_url": "https://gitv.xyz/player/689232f498475bdb813d4fff",
+      "discord": {
+        "username": "dzen_example"
+      }
+    }
+  },
   "search": [
     {
       "id": "689232f498475bdb813d4fff",
@@ -92,7 +102,11 @@ export const EXAMPLES = {
   "stats": {
     "player": {
       "id": "689232f498475bdb813d4fff",
-      "name": "Dzen"
+      "name": "Dzen",
+      "profile_url": "https://gitv.xyz/player/689232f498475bdb813d4fff",
+      "discord": {
+        "username": "dzen_example"
+      }
     },
     "period": null,
     "tournaments": 48,
@@ -162,7 +176,11 @@ export const EXAMPLES = {
   "recent": {
     "player": {
       "id": "689232f498475bdb813d4fff",
-      "name": "Dzen"
+      "name": "Dzen",
+      "profile_url": "https://gitv.xyz/player/689232f498475bdb813d4fff",
+      "discord": {
+        "username": "dzen_example"
+      }
     },
     "period": {
       "days": 90,

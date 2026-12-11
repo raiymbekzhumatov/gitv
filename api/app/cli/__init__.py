@@ -39,6 +39,8 @@ pbpaste | venv/bin/python -m app.cli aspig-login     # an aspig.gg Cookie header
 venv/bin/python -m app.cli aspig-dump 1              # aspig.gg's tournament 1 as its API answers, in aspig/1/
 venv/bin/python -m app.cli import-aspig              # new validated matches of aspig.gg's tournaments (--json aspig/1)
 venv/bin/python -m app.cli read-stream-brackets --days 60
+venv/bin/python -m app.cli fetch-discord-names --all   # the players' Discord names on the draft site, all at once
+venv/bin/python -m app.cli tie-discord <nickname> smertikk   # a GITV account is this player (--clear unties)
 """
 
 import argparse
@@ -74,9 +76,11 @@ from .fetch import (
 )
 from .players import (
     add_player,
+    fetch_discord_names,
     merge_players,
     set_challonge_name,
     set_player_name,
+    tie_discord,
 )
 from .site import (
     check_site,
@@ -158,6 +162,12 @@ def main() -> None:
     merge_cmd.add_argument("player", help="Account to merge away: site user id or any nickname it played under")
     merge_cmd.add_argument("into", nargs="?", help="Account it counts as")
     merge_cmd.add_argument("--clear", action="store_true", help="Undo the merge")
+    dn_cmd = commands.add_parser("fetch-discord-names", help="Read the players' Discord names from the draft site")
+    dn_cmd.add_argument("--all", action="store_true", help="Every player due, not one batch")
+    tie_cmd = commands.add_parser("tie-discord", help="Tie a GITV account (its Discord) to a tournament player")
+    tie_cmd.add_argument("nickname", help="The GITV account's nickname")
+    tie_cmd.add_argument("player", nargs="?", help="Site user id or any nickname they played under")
+    tie_cmd.add_argument("--clear", action="store_true", help="Untie it")
     alias_cmd = commands.add_parser("set-challonge-name", help="Tie a Challonge name to a player it doesn't match")
     alias_cmd.add_argument("name", help="The name on Challonge")
     alias_cmd.add_argument("player", nargs="?", help="Site user id or any nickname they played under")
@@ -295,6 +305,12 @@ def main() -> None:
         if not args.clear and not args.name:
             parser.error("set-player-name needs a name or --clear")
         set_player_name(args.player, None if args.clear else args.name)
+    elif args.command == "fetch-discord-names":
+        fetch_discord_names(args.all)
+    elif args.command == "tie-discord":
+        if not args.clear and not args.player:
+            parser.error("tie-discord needs the player, or --clear")
+        tie_discord(args.nickname, None if args.clear else args.player)
     elif args.command == "merge-players":
         if not args.clear and not args.into:
             parser.error("merge-players needs the account to merge into, or --clear")

@@ -172,6 +172,20 @@ export async function authRequest<T>(method: "GET" | "POST" | "PUT" | "PATCH" | 
   return data as T;
 }
 
+// The member's Discord account (never its id) and the tournament player it's tied to (api/app/routers/users.py).
+export type DiscordLink = { username: string | null; confirmed_at: string | null; player: { id: string; name: string } | null };
+
+export async function myDiscord() {
+  return authRequest<DiscordLink>("GET", "/users/me/discord");
+}
+
+export async function disconnectDiscord() {
+  return authRequest<DiscordLink>("DELETE", "/users/me/discord");
+}
+
+// "Connect Discord": a Discord sign-in that ties the account to its player; the result comes back to /profile.
+export const CONNECT_DISCORD_URL = `${API}/auth/discord/login?link=1`;
+
 // Super admin can't be set from the site.
 export type AssignableRole = Exclude<Role, "super_admin">;
 
