@@ -25,3 +25,47 @@
   letter-spacing: 0.01em;
   color: var(--gitv-muted);
 }
+
+/* New Year season: the logo wears a Santa hat. */
+.gitv-mark-wrap {
+  position: relative;
+  display: block;
+  flex: none;
+}
+
+.gitv-santa-hat {
+  position: absolute;
+  left: -6px;
+  top: -24px;
+  width: 54px;
+  height: auto;
+  overflow: visible;
+  transform: rotate(-14deg);
+  pointer-events: none;
+}
+
+/* ...and a string of lights hangs across the whole header, over the logo and the wordmark, letting every click through. */
+.gitv-brand { position: relative; }
+
+.gitv-garland {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.gitv-garland svg { display: block; overflow: visible; pointer-events: none; }
+
+.gitv-bulb-glow {
+  opacity: .8;
+  animation: gitv-glow var(--tw) ease-in-out var(--tw-delay) infinite alternate;
+}
+
+@keyframes gitv-glow {
+  from { opacity: .45; }
+  to { opacity: .95; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gitv-bulb-glow { animation: none; }
+}
