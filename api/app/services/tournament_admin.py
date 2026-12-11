@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from sqlmodel import Session, delete, func, select
 
 from ..models import (
+    AnnulledGame,
     ChallongeBracket,
     ChallongeTournament,
     DraftAction,
@@ -20,6 +21,7 @@ from ..models import (
     MatchPlayer,
     MatchWinner,
     PlayerRoster,
+    RemovedPlayer,
     RosterCharacter,
     RosterWeapon,
     TechnicalDefeat,
@@ -82,6 +84,8 @@ def delete_tournaments(session: Session, ids: list[str]) -> dict[str, int]:
         "technical defeats given": session.exec(
             delete(TechnicalDefeat).where(TechnicalDefeat.match_id.in_(match_ids))
         ).rowcount,
+        "games annulled": session.exec(delete(AnnulledGame).where(AnnulledGame.match_id.in_(match_ids))).rowcount,
+        "players removed": session.exec(delete(RemovedPlayer).where(RemovedPlayer.tournament_id.in_(ids))).rowcount,
         "matches resolved by hand": session.exec(
             delete(LiveMatchResult).where(LiveMatchResult.tournament_id.in_(ids))
         ).rowcount,

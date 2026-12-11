@@ -1,0 +1,82 @@
+"""Results an event organizer or admin voids by hand: a game annulled on the match page (models.AnnulledGame), and a
+player removed from a tournament on its page (models.RemovedPlayer).
+
+An annulled game stays on its match page, marked, but counts for nothing: no winner, no times, no picks or bans,
+left out of the match's score (match_views.score_match) and of the statistics and Elo (stats/snapshot.build). A
+removed player's matches in that tournament count for nothing the same way, for their opponents too; they leave its
+table, and their Challonge-only matches there go as well. Both are undone by removing the row.
+"""
+
+from collections import defaultdict
+from datetime import UTC, datetime
+
+from sqlmodel import Session, select
+
+from ..models import AnnulledGame, MatchDraft, MatchPlayer, RemovedPlayer
+from .player_names import player_key
+
+
+def annulled_drafts(session: Session, match_ids: list[str] | None = None) -> dict[str, str]:
+    """{draft id: who annulled it}, for every game or those of the given matches."""
+    query = select(AnnulledGame.draft_id, AnnulledGame.set_by)
+    if match_ids is not None:
+        query = query.where(AnnulledGame.match_id.in_(match_ids))
+    return dict(session.exec(query).all())
+
+
+def removed_players(session: Session, tournament_ids: list[str] | None = None) -> dict[str, set[str]]:
+    """{tournament id: the player keys removed from it}."""
+    query = select(RemovedPlayer.tournament_id, RemovedPlayer.player_id)
+    if tournament_ids is not None:
+        query = query.where(RemovedPlayer.tournament_id.in_(tournament_ids))
+    out: dict[str, set[str]] = defaultdict(set)
+    for tid, pid in session.exec(query):
+        out[tid].add(pid)
+    return out
+
+
+def has_removed(players: list[MatchPlayer], merged: dict[str, str], removed: set[str]) -> bool:
+    """Whether one of a match's players was removed from its tournament."""
+    return bool(removed) and any(player_key(p, merged) in removed for p in players)
+
+
+def annul_game(session: Session, draft_id: str, nickname: str) -> None:
+    """Annuls the game (see the module). Raises LookupError when there's no such game."""
+    draft = session.get(MatchDraft, draft_id)
+    if draft is None:
+        raise LookupError(draft_id)
+    row = session.get(AnnulledGame, draft_id) or AnnulledGame(
+        draft_id=draft_id, match_id=draft.match_id, set_by=nickname, created_at=datetime.now(UTC)
+    )
+    row.set_by, row.created_at = nickname, datetime.now(UTC)
+    session.add(row)
+    session.commit()
+
+
+def restore_game(session: Session, draft_id: str) -> bool:
+    """Takes the annulment back; returns whether the game was annulled."""
+    row = session.get(AnnulledGame, draft_id)
+    if row is None:
+        return False
+    session.delete(row)
+    session.commit()
+    return True
+
+
+def remove_player(session: Session, tournament_id: str, player_id: str, name: str, nickname: str) -> None:
+    row = session.get(RemovedPlayer, (tournament_id, player_id)) or RemovedPlayer(
+        tournament_id=tournament_id, player_id=player_id, name=name, set_by=nickname, created_at=datetime.now(UTC)
+    )
+    row.set_by, row.created_at = nickname, datetime.now(UTC)
+    session.add(row)
+    session.commit()
+
+
+def restore_player(session: Session, tournament_id: str, player_id: str) -> bool:
+    """Puts a removed player back; returns whether they were removed."""
+    row = session.get(RemovedPlayer, (tournament_id, player_id))
+    if row is None:
+        return False
+    session.delete(row)
+    session.commit()
+    return True

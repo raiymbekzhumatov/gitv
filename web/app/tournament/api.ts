@@ -30,6 +30,8 @@ export type TableRow = {
   tech_losses: number; avg_time: number | null; best_time: number | null; qualification: "passed" | "failed" | "pending" | null;
   // In a stage of several qualifier groups: the player's group ("A & B")
   group?: string | null;
+  // and that group's tournament id
+  group_id?: string | null;
 };
 export type TournamentStats = {
   games: number; decided_games: number; technical_games: number; avg_time: number | null;
@@ -56,7 +58,10 @@ export type TournamentDetail = TournamentRow & {
   // Who finished it by hand on its page while the tournament site still lists it as running
   finished_by_hand: string | null;
   pool: TournamentPool;
+  // Players removed from it by hand: their matches count for nothing (tournament_id: a group's on a stage page)
+  removed_players?: RemovedPlayer[];
 };
+export type RemovedPlayer = { id: string; name: string; set_by: string; tournament_id: string };
 
 export function fetchTournamentList(signal?: AbortSignal) {
   return getJson<TournamentRow[]>("/api/v1/tournaments", { signal });
@@ -83,6 +88,15 @@ export function fetchFeaturedTournaments(signal?: AbortSignal) {
 // the tournament's organizer only.
 export function finishTournament(id: string) {
   return authRequest<null>("PUT", `/tournaments/${encodeURIComponent(id)}/finish`);
+}
+
+// Removes the player from the tournament: their matches in it count for nothing, for their opponents too.
+export function removePlayer(tournamentId: string, playerId: string) {
+  return authRequest<null>("PUT", `/tournaments/${encodeURIComponent(tournamentId)}/players/${encodeURIComponent(playerId)}/removed`);
+}
+
+export function restorePlayer(tournamentId: string, playerId: string) {
+  return authRequest<null>("DELETE", `/tournaments/${encodeURIComponent(tournamentId)}/players/${encodeURIComponent(playerId)}/removed`);
 }
 
 export function reopenTournament(id: string) {

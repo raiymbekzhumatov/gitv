@@ -28,6 +28,7 @@ from sqlmodel import Session, func, select
 
 from ...models import (
     Agent,
+    AnnulledGame,
     ChallongeAlias,
     ChallongeBracket,
     ChallongeTournament,
@@ -42,6 +43,7 @@ from ...models import (
     MatchPlayer,
     MatchWinner,
     OffsitePlayer,
+    RemovedPlayer,
     TechnicalDefeat,
     Tournament,
     TournamentFinish,
@@ -66,6 +68,7 @@ from ..match_checks import (
 )
 from ..player_names import display_names, merges, name_overrides, player_key
 from ..site_settings import is_major
+from ..voided import annulled_drafts, removed_players
 
 log = logging.getLogger(__name__)
 
@@ -210,6 +213,9 @@ def data_key(session: Session) -> tuple:
             )
         ),
         tuple(sorted(session.exec(select(TechnicalDefeat.draft_id, TechnicalDefeat.slot)).all())),
+        # Games annulled and players removed from a tournament by hand (services/voided.py)
+        tuple(sorted(session.exec(select(AnnulledGame.draft_id)).all())),
+        tuple(sorted(session.exec(select(RemovedPlayer.tournament_id, RemovedPlayer.player_id)).all())),
         tuple(sorted(session.exec(select(OffsitePlayer.id, OffsitePlayer.name)).all())),
         # Tournament titles (a rename), and characters' names (import-catalog, the Travelers' element names): both
         # cached in the snapshot
@@ -532,6 +538,11 @@ def build(session: Session, key: tuple, only: set[str] | None = None) -> Snapsho
         by_draft[p.draft_id].append(p)
 
     merged = merges(session)
+    # Voided by hand (services/voided.py): annulled games, and the matches of players removed from a tournament
+    annulled = annulled_drafts(session)
+    removed = removed_players(session)
+    # A match whose every game was annulled still covers its bracket match (add_challonge_only): its players
+    annulled_sides: dict[str, set[str]] = defaultdict(set)
     data: dict[str, PlayerData] = {}
     by_slot: dict[tuple[str, int], str] = {}
     match_games: dict[str, list[SideGame]] = defaultdict(list)
@@ -543,6 +554,12 @@ def build(session: Session, key: tuple, only: set[str] | None = None) -> Snapsho
         if TEAM_EVENT.search(tournaments.get(tid, "")) or (only is not None and tid not in only):
             continue
         a, b = sorted(dp, key=lambda p: p.slot)
+        keys = {player_key(a, merged), player_key(b, merged)}
+        if removed.get(tid, set()) & keys:
+            continue
+        if draft_id in annulled:
+            annulled_sides[d.match_id] |= keys
+            continue
         t = technical.get(draft_id)
         results = game_results(a, b, t, adj(a), adj(b))
         for me, opp, r in ((a, b, results[0]), (b, a, results[1])):
@@ -653,10 +670,15 @@ def build(session: Session, key: tuple, only: set[str] | None = None) -> Snapsho
         if match_id in matches and (matches[match_id][0] in entered_rows or matches[match_id][0] in site_rows):
             ids = frozenset(g.side for g in games)
             covered[matches[match_id][0]].append((ids, frozenset(names_by_match[match_id])))
+    for match_id, ids in annulled_sides.items():
+        tid = matches[match_id][0]
+        if match_id not in match_games and (tid in entered_rows or tid in site_rows):
+            covered[tid].append((frozenset(ids), frozenset(names_by_match[match_id])))
     challonge_matches = add_challonge_only(
         data, match_games, only_rows | entered_rows | site_rows, challonge, tournaments, covered
     )
     challonge_matches.update(add_hand_results(session, data, match_games, matches, challonge_matches, merged, only))
+    drop_removed(data, match_games, challonge_matches, removed)
     pairs = {}
     for match_id, rows in match_games.items():
         sides = list(dict.fromkeys(g.side for g in rows))
@@ -727,6 +749,23 @@ def build(session: Session, key: tuple, only: set[str] | None = None) -> Snapsho
         live=live,
         decided=decided,
     )
+
+
+def drop_removed(
+    data: dict[str, PlayerData],
+    match_games: dict[str, list[SideGame]],
+    challonge_matches: dict[str, "ChallongeOnlyMatch"],
+    removed: dict[str, set[str]],
+) -> None:
+    """Leaves out the bracket-only and hand-resolved matches of players removed from their tournament (their stored
+    games are skipped already), and takes the tournament off those players."""
+    for mid, cm in list(challonge_matches.items()):
+        if removed.get(cm.tournament_id, set()) & set(cm.games_won):
+            del challonge_matches[mid]
+            match_games.pop(mid, None)
+    for tid, pids in removed.items():
+        for pid in pids & data.keys():
+            data[pid].tournaments.discard(tid)
 
 
 def hand_match_id(live_id: str) -> str:

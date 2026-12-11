@@ -5,7 +5,7 @@ import { Brand } from "../components/Brand";
 import { OrganizerName } from "./OrganizerName";
 import { PhaseBody, usePhase } from "../abyss/AbyssView";
 import {
-  clearGameResult, clearMatchWinner, clearTechnicalDefeat, fetchMatch, fillGameResult, refetchMatch, setMatchWinner, setTechnicalDefeat,
+  annulGame, clearGameResult, clearMatchWinner, clearTechnicalDefeat, fetchMatch, fillGameResult, refetchMatch, restoreGame, setMatchWinner, setTechnicalDefeat,
   type Character, type DraftMove, type Game, type GamePlayer, type MatchDetail, type Result,
 } from "./api";
 import { useAuth } from "../auth/useCurrentUser";
@@ -267,34 +267,68 @@ function TechnicalControl({ match, game, onSaved, onClose }: { match: MatchDetai
   );
 }
 
+// Annuls the game's result (asks first), or takes the annulment back.
+function AnnulButton({ match, game, onSaved }: { match: MatchDetail; game: Game; onSaved: (m: MatchDetail) => void }) {
+  const { t } = useLang();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const run = () => {
+    if (!game.annulled_by && !window.confirm(t(
+      `Annul the result of game ${game.game_no}? It will stay on the page but won't count in the match score, the stats or Elo.`,
+      `Аннулировать результат игры ${game.game_no}? Она останется на странице, но не будет учитываться ни в счёте матча, ни в статистике, ни в Elo.`))) return;
+    setSaving(true);
+    setError("");
+    (game.annulled_by ? restoreGame : annulGame)(match.id, game.id).then(onSaved)
+      .catch((err) => setError(err instanceof Error ? err.message : t("Couldn't save.", "Не удалось сохранить.")))
+      .finally(() => setSaving(false));
+  };
+  return <>
+    <button type="button" className="match-input" disabled={saving} onClick={run}>
+      {game.annulled_by ? t("Restore result", "Вернуть результат") : t("Annul result", "Аннулировать результат")}
+    </button>
+    {error && <span className="match-result-error" role="alert">{error}</span>}
+  </>;
+}
+
 function GameSection({ game, match, editor, onSaved }: { game: Game; match: MatchDetail; editor: boolean; onSaved: (m: MatchDetail) => void }) {
   const [editing, setEditing] = useState<"times" | "technical" | null>(null);
   const { t } = useLang();
+  const annulled = Boolean(game.annulled_by);
   const incomplete = game.players.some((p) => p.clear_time <= 0 || !p.rooms || p.rooms.some((time) => time <= 0));
   const duration = durationMinutes(game.started_at, game.finished_at);
   const [a, b] = game.players;
   // A technical game's times don't count, and a game without times has nothing to compare.
-  const gap = a && b && game.players.length === 2 && a.clear_time > 0 && b.clear_time > 0 && !game.technical;
+  const gap = a && b && game.players.length === 2 && a.clear_time > 0 && b.clear_time > 0 && !game.technical && !game.annulled_by;
   return (
     <section className="player-box match-game">
       <h2 className="player-box-title match-game-title">
         <span>{t("Game", "Игра")} {game.game_no}</span>
         {game.technical && <span className="match-tag warn">{t("Technical", "Тех. поражение")}</span>}
+        {annulled && <span className="match-tag warn">{t("Annulled", "Аннулирована")}</span>}
         {duration && <span className="match-game-meta">{duration} {t("min", "мин")}</span>}
         {game.url && <a className="match-link" href={game.url} target="_blank" rel="noreferrer">{t("Open draft ↗", "Открыть драфт ↗")}</a>}
-        {editor && game.editable && !editing && (
+        {editor && !editing && (
           <span className="match-edit-buttons">
+            {game.editable && !annulled && <>
             <button type="button" className="match-input" onClick={() => setEditing("times")}>
               {game.filled_by ? t("Edit times", "Изменить время") : incomplete ? t("Fill in times", "Заполнить время") : t("Correct times", "Исправить время")}
             </button>
             <button type="button" className="match-input" onClick={() => setEditing("technical")}>
               {game.technical_by ? t("Change technical defeat", "Изменить тех. поражение") : t("Give technical defeat", "Назначить тех. поражение")}
             </button>
+            </>}
+            {!match.removed_player && <AnnulButton match={match} game={game} onSaved={onSaved} />}
           </span>
         )}
       </h2>
       {game.filled_by && <p className="player-note match-filled">{t("Times entered by hand by", "Время внесено вручную:")} {game.filled_by}</p>}
       {game.technical_by && <p className="player-note match-filled">{t("Technical defeat given by hand by", "Тех. поражение назначено вручную:")} {game.technical_by}</p>}
+      {annulled && (
+        <p className="match-notice">
+          {t(`The result of this game was annulled by ${game.annulled_by}: it counts neither in the match score nor in player stats and Elo.`,
+            `Результат этой игры аннулирован (${game.annulled_by}): она не учитывается ни в счёте матча, ни в статистике игроков и Elo.`)}
+        </p>
+      )}
       {editing === "times" && <ResultForm match={match} game={game} onSaved={onSaved} onClose={() => setEditing(null)} />}
       {editing === "technical" && <TechnicalControl match={match} game={game} onSaved={onSaved} onClose={() => setEditing(null)} />}
       {game.technical && (
@@ -444,6 +478,12 @@ function MatchHeader({ match, editor, onSaved }: { match: MatchDetail; editor: b
         {a?.total_time != null && b?.total_time != null && <> · {t("Total time", "Общее время")} {a.total_time}{s} – {b.total_time}{s}</>}
         {!match.challonge_only && <> · {count(match.free_restarts ?? 0, ["free restart", "free restarts"], ["бесплатный рестарт", "бесплатных рестарта", "бесплатных рестартов"])}, {penalty}</>}
       </div>
+      {match.removed_player && (
+        <p className="match-notice">
+          {t("A player of this match was removed from the tournament: the match counts neither in its table nor in player stats and Elo.",
+            "Один из игроков этого матча снят с турнира: матч не учитывается ни в таблице турнира, ни в статистике игроков и Elo.")}
+        </p>
+      )}
       {editor && <WinnerControl match={match} onSaved={onSaved} />}
       {match.challonge_only && (
         <p className="player-note">{match.challonge_url

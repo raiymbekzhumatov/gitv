@@ -32,7 +32,7 @@ from ..schemas.matches import (
     UnresolvedMatch,
     WinnerIn,
 )
-from ..services import manual_results
+from ..services import manual_results, voided
 from ..services.aspig_import import running_tournaments
 from ..services.draft_actions import refetch_match
 from ..services.draft_links import OFF_SITE
@@ -347,6 +347,30 @@ def clear_technical_defeat(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="This game has no technical defeat given by hand."
         )
+    return fresh_detail(session, m)
+
+
+@router.put("/{match_id}/games/{draft_id}/annulled", response_model=MatchDetail)
+def annul_game(
+    match_id: str, draft_id: str, session: SessionDep, editor: Annotated[User, Depends(get_current_result_editor)]
+):
+    """Annuls a game's result: it stays on the page but counts for nothing, in the match's score, the statistics and
+    Elo alike (services/voided.py), until taken back."""
+    m = editable_match(session, match_id, editor)
+    match_draft(session, m, draft_id)
+    voided.annul_game(session, draft_id, editor.nickname)
+    return fresh_detail(session, m)
+
+
+@router.delete("/{match_id}/games/{draft_id}/annulled", response_model=MatchDetail)
+def restore_game(
+    match_id: str, draft_id: str, session: SessionDep, editor: Annotated[User, Depends(get_current_result_editor)]
+):
+    """Takes the annulment back: the game counts again."""
+    m = editable_match(session, match_id, editor)
+    match_draft(session, m, draft_id)
+    if not voided.restore_game(session, draft_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This game wasn't annulled.")
     return fresh_detail(session, m)
 
 

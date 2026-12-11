@@ -16,11 +16,13 @@ from ..models import (
     IgnoredTournament,
     Match,
     MatchPlayer,
+    RemovedPlayer,
     Tournament,
     TournamentFinish,
     TournamentInfo,
     User,
 )
+from ..services import voided
 from ..services.aspig_import import running_tournaments
 from ..services.banners import banner_for
 from ..services.events import Event, TournamentDates, group_label, site_events, stage_of, tournament_events
@@ -108,6 +110,7 @@ class TableRow(BaseModel):
     best_time: int | None
     qualification: str | None
     group: str | None = None  # in a stage of several qualifier groups: the player's group ("A & B")
+    group_id: str | None = None  # and that group's tournament id
 
 
 class CharacterPicks(BaseModel):
@@ -228,6 +231,14 @@ def tournament_links(session: SessionDep, tid: str, title: str, organizer: Organ
     ]
 
 
+class RemovedOut(BaseModel):
+    id: str  # the player key, as in the table
+    name: str
+    set_by: str
+    # The tournament they were removed from: a qualifier group's when the page is its round's stage
+    tournament_id: str
+
+
 class TournamentDetail(TournamentRow):
     # Its links on the site (socials, regulations), its Challonge bracket aside (challonge_url)
     links: list[TournamentLink] = []
@@ -243,6 +254,8 @@ class TournamentDetail(TournamentRow):
     unmatched: list[str]
     # Who finished it by hand on this page while the tournament site still lists it as running (TournamentFinish)
     finished_by_hand: str | None = None
+    # Players removed from it by hand on this page (services/voided.py), for an editor to put back
+    removed_players: list[RemovedOut] = []
 
 
 def rows(session: SessionDep, ids: list[str] | None = None) -> list[TournamentRow]:
@@ -552,6 +565,14 @@ def read_tournament(tournament_id: str, session: SessionDep):
         pool=pool,
         unmatched=ch.unmatched if ch else [],
         finished_by_hand=by_hand,
+        removed_players=[
+            RemovedOut(id=r.player_id, name=r.name, set_by=r.set_by, tournament_id=r.tournament_id)
+            for r in session.exec(
+                select(RemovedPlayer)
+                .where(RemovedPlayer.tournament_id.in_(members or [tournament_id]))
+                .order_by(RemovedPlayer.created_at)
+            )
+        ],
     )
 
 
@@ -559,7 +580,7 @@ def runnable(session: SessionDep, tournament_id: str, editor: User) -> None:
     if session.get(Tournament, tournament_id) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such tournament.")
     if not can_run_tournament(session, editor, tournament_id):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only finish your own tournaments.")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only run your own tournaments.")
 
 
 @router.put("/{tournament_id}/finish", status_code=status.HTTP_204_NO_CONTENT)
@@ -588,3 +609,33 @@ def reopen_tournament(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This tournament wasn't finished by hand.")
     session.delete(row)
     session.commit()
+
+
+@router.put("/{tournament_id}/players/{player_id}/removed", status_code=status.HTTP_204_NO_CONTENT)
+def remove_player(
+    tournament_id: str,
+    player_id: str,
+    session: SessionDep,
+    editor: Annotated[User, Depends(get_current_result_editor)],
+):
+    """Removes a player from the tournament: their matches in it count for nothing, for their opponents too, and they
+    leave its table (services/voided.py), until put back. player_id: the table's player id. An admin or its
+    organizer only."""
+    runnable(session, tournament_id, editor)
+    pd = snapshot(session).players.get(player_id)
+    if pd is None or tournament_id not in pd.tournaments:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such player in this tournament.")
+    voided.remove_player(session, tournament_id, player_id, pd.name, editor.nickname)
+
+
+@router.delete("/{tournament_id}/players/{player_id}/removed", status_code=status.HTTP_204_NO_CONTENT)
+def restore_player(
+    tournament_id: str,
+    player_id: str,
+    session: SessionDep,
+    editor: Annotated[User, Depends(get_current_result_editor)],
+):
+    """Puts a removed player back: their matches in the tournament count again."""
+    runnable(session, tournament_id, editor)
+    if not voided.restore_player(session, tournament_id, player_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This player wasn't removed.")

@@ -4,6 +4,7 @@ result, the match lists, a match page, the matches waiting for a result and the 
 
 import json
 from collections import defaultdict
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -70,6 +71,7 @@ from .organizers import can_run_tournament, organizer_resolver, tournament_organ
 from .player_names import display_names, merges, player_key, shown_name
 from .stats import Snapshot, snapshot, tournament_standings
 from .stats.snapshot import waiting
+from .voided import annulled_drafts, has_removed, removed_players
 
 
 def organizers(
@@ -157,13 +159,16 @@ def score_match(
     snap: Snapshot,
     by_hand: str | None | object = FROM_SNAPSHOT,
     defeats: dict[str, int] | None = None,
+    annulled: Collection[str] = (),
+    removed: bool = False,
 ) -> ScoredMatch:
     """Scores a match from its drafts (in game order), players and room times by (draft, slot), by the shared rule
     (match_checks.match_outcome): a winner set by hand first, then Challonge, then a running tournament's wait for
     its bracket, then technical defeats, then total time. by_hand: the winner set by hand as read from the database
     (a merged account as the one it's merged into), for a page that must show it before the snapshot has it; the
     snapshot's by default. defeats: the technical defeats given by hand, {draft id: slot}
-    (match_checks.defeats_by_hand)."""
+    (match_checks.defeats_by_hand). annulled: the games annulled by hand, and removed: a player of the match was
+    removed from its tournament (services/voided.py): those games, or all of them, count for nothing."""
     paid = json.loads(m.paid_restarts or "[]")
     defeats = defeats or {}
 
@@ -182,6 +187,9 @@ def score_match(
     side_games: list[SideGame] = []
     for d in drafts:
         dp = sorted((p for p in players if p.draft_id == d.id), key=lambda p: p.slot)
+        if removed or d.id in annulled:
+            games.append((d, dp, None, (NO_RESULT,) * len(dp)))
+            continue
         tech = technical_game(dp, {p.slot: rooms.get((d.id, p.slot)) for p in dp}, defeats.get(d.id))
         results = game_results(dp[0], dp[1], tech, adj(dp[0]), adj(dp[1])) if len(dp) == 2 else (NO_RESULT,) * len(dp)
         for p, r in zip(dp, results, strict=True):
@@ -210,7 +218,7 @@ def score_match(
         side_games, challonge, side_of.get(by_hand), **waiting(snap.live, snap.challonge, m.tournament_id)
     )
     # Totals mean something only when every game has a time and nobody took a technical defeat.
-    if outcome.technical or any(g.result == NO_RESULT for g in side_games) or len(side_of) != 2:
+    if not side_games or outcome.technical or any(g.result == NO_RESULT for g in side_games) or len(side_of) != 2:
         totals = [None] * len(first)
     return ScoredMatch(first, won, totals, outcome, outcome.winner if outcome.winner in (0, 1) else None, games)
 
@@ -240,9 +248,21 @@ def summaries(session: Session, matches: list[Match], snap: Snapshot) -> list[Ma
     merged = merges(session)
     names = display_names(session)
     defeats = defeats_by_hand(session, ids)
+    annulled = annulled_drafts(session, ids)
+    removed = removed_players(session, list({m.tournament_id for m in matches}))
     rows = []
     for m in matches:
-        scored = score_match(m, drafts[m.id], players[m.id], rooms, merged, snap, defeats=defeats)
+        scored = score_match(
+            m,
+            drafts[m.id],
+            players[m.id],
+            rooms,
+            merged,
+            snap,
+            defeats=defeats,
+            annulled=annulled,
+            removed=has_removed(players[m.id], merged, removed.get(m.tournament_id, set())),
+        )
         rows.append(
             MatchSummary(
                 id=m.id,
@@ -501,7 +521,11 @@ def match_detail(session: Session, m: Match, snap: Snapshot | None = None) -> Ma
     by_hand = merged.get(set_by.player_id, set_by.player_id) if set_by else None
     given = {r.draft_id: r for r in session.exec(select(TechnicalDefeat).where(TechnicalDefeat.match_id == m.id))}
     defeats = {draft_id: r.slot for draft_id, r in given.items()}
-    scored = score_match(m, drafts, players, rooms, merged, snap or snapshot(session), by_hand, defeats)
+    annulled = annulled_drafts(session, [m.id])
+    removed = has_removed(players, merged, removed_players(session, [m.tournament_id]).get(m.tournament_id, set()))
+    scored = score_match(
+        m, drafts, players, rooms, merged, snap or snapshot(session), by_hand, defeats, annulled, removed
+    )
     sides = scored.sides(names, merged)
 
     filled = {r.draft_id: r.set_by for r in session.exec(select(GameResult).where(GameResult.match_id == m.id))}
@@ -562,6 +586,7 @@ def match_detail(session: Session, m: Match, snap: Snapshot | None = None) -> Ma
                 editable=len(dp) == 2,
                 filled_by=filled.get(d.id),
                 technical_by=given[d.id].set_by if tech and tech.by_hand else None,
+                annulled_by=annulled.get(d.id),
             )
         )
 
@@ -584,6 +609,7 @@ def match_detail(session: Session, m: Match, snap: Snapshot | None = None) -> Ma
         organizer_id=tournament_organizer_id(session, m.tournament_id),
         games=games,
         abyss_phase=phase_on(session, m.created_at.date()),
+        removed_player=removed,
     )
 
 

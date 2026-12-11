@@ -66,6 +66,8 @@ class Game(BaseModel):
     # Who gave its technical defeat by hand (the loser is the other player than winner_slot); None when it's told
     # from the times, or there's none
     technical_by: str | None = None
+    # Who annulled it by hand: it's shown, but counts for nothing (services/voided.py)
+    annulled_by: str | None = None
 
 
 class Organizer(BaseModel):
@@ -111,6 +113,8 @@ class MatchDetail(BaseModel):
     challonge_url: str | None = None
     # The Abyss phase running on the match's day
     abyss_phase: int | None = None
+    # One of its players was removed from the tournament (services/voided.py): the match counts for nothing
+    removed_player: bool = False
 
 
 class MatchSummary(BaseModel):

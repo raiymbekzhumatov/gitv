@@ -8,7 +8,7 @@ import { ApiError } from "../api";
 import { fetchLiveMatches, fetchLiveTournaments, fetchMatchesByTournament, type LiveMatch, type LiveTournament, type MatchSummary } from "../match/api";
 import { LiveMatchRow } from "../match/LiveMatches";
 import { useLang } from "../i18n";
-import { fetchTournament, finishTournament, reopenTournament, type TournamentLink, type BracketRound, type BracketSide, type PoolCharacter, type PoolPlayer, type TableRow, type TournamentDetail } from "./api";
+import { fetchTournament, finishTournament, removePlayer, reopenTournament, restorePlayer, type TournamentLink, type BracketRound, type BracketSide, type PoolCharacter, type PoolPlayer, type TableRow, type TournamentDetail } from "./api";
 import { DateRange, KIND_LABELS, Prize } from "./common";
 import { TournamentAbyssBox } from "../abyss/TournamentAbyss";
 import { TwitchPlayer } from "../components/TwitchPlayer";
@@ -44,12 +44,31 @@ function Place({ row, manual = false }: { row: TableRow; manual?: boolean }) {
   );
 }
 
-function Standings({ tournament }: { tournament: TournamentDetail }) {
+// Admins and the tournament's organizers may remove a player from it (their matches then count for nothing, for their
+// opponents too) and put them back; onChanged reloads the page's data.
+function Standings({ tournament, onChanged }: { tournament: TournamentDetail; onChanged: () => void }) {
   const { t } = useLang();
+  const editor = runsTournamentsOf(useAuth().user, tournament.organizer?.id);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const run = (request: Promise<unknown>) => {
+    setSaving(true);
+    setError("");
+    request.then(onChanged)
+      .catch((err) => setError(err instanceof Error ? err.message : t("Couldn't save.", "Не удалось сохранить.")))
+      .finally(() => setSaving(false));
+  };
+  const remove = (row: TableRow) => {
+    if (!row.player.id || !window.confirm(t(
+      `Remove ${row.player.name} from ${tournament.title}? Their matches in it won't count in the table, the stats or Elo, for their opponents too. It can be undone.`,
+      `Снять ${row.player.name} с турнира ${tournament.title}? Его матчи в нём перестанут учитываться в таблице, статистике и Elo, у соперников тоже. Это можно отменить.`))) return;
+    run(removePlayer(row.group_id ?? tournament.id, row.player.id));
+  };
+  const removed = tournament.removed_players ?? [];
   const s = (v: number | null) => (v == null ? "—" : `${v}s`);
   const qualifier = tournament.kind === "qualifier";
   const bracket = tournament.kind === "bracket";
-  if (tournament.table.length === 0) {
+  if (tournament.table.length === 0 && removed.length === 0) {
     return <Box title={t("Standings", "Таблица")}><p className="player-message">{t("Team events have no personal standings.", "У командных турниров нет личной таблицы.")}</p></Box>;
   }
   return (
@@ -67,9 +86,15 @@ function Standings({ tournament }: { tournament: TournamentDetail }) {
           <div className="tourney-table-row">
             {bracket ? <Place row={row} manual={tournament.challonge_only && !tournament.challonge_url} />
               : <span className="player-label">{i + 1 - (row.group ? tournament.table.findIndex((r) => r.group === row.group) : 0)}</span>}
-            {row.player.id
-              ? <Link className="player-match-link tourney-player" to={`/player/${row.player.id}?tournament=${tournament.id}`}><Nick id={row.player.id} name={row.player.name} /></Link>
-              : <span className="tourney-player player-ellipsis" title={t("Not on the site: matched to no player", "Нет на сайте: не сопоставлен с игроком")}>{row.player.name}</span>}
+            <span className="tourney-player-cell">
+              {row.player.id
+                ? <Link className="player-match-link tourney-player" to={`/player/${row.player.id}?tournament=${tournament.id}`}><Nick id={row.player.id} name={row.player.name} /></Link>
+                : <span className="tourney-player player-ellipsis" title={t("Not on the site: matched to no player", "Нет на сайте: не сопоставлен с игроком")}>{row.player.name}</span>}
+              {editor && row.player.id && (
+                <button type="button" className="tourney-remove" disabled={saving} onClick={() => remove(row)}
+                  title={t("Remove from the tournament", "Снять с турнира")} aria-label={t(`Remove ${row.player.name} from the tournament`, `Снять ${row.player.name} с турнира`)}>✕</button>
+              )}
+            </span>
             <span>{row.match_wins} – {row.match_losses}{row.match_draws ? ` – ${row.match_draws}` : ""}</span>
             <span className="hide-xs">{row.games_won} – {row.games_lost}</span>
             <span className="hide-sm">{s(row.avg_time)}</span>
@@ -80,6 +105,19 @@ function Standings({ tournament }: { tournament: TournamentDetail }) {
           </div>
         </Fragment>
       ))}
+      {error && <p className="match-result-error tourney-note" role="alert">{error}</p>}
+      {removed.length > 0 && (
+        <div className="tourney-removed">
+          <span className="player-label">{t("Removed from the tournament (their matches don't count):", "Сняты с турнира (их матчи не учитываются):")}</span>
+          {removed.map((r) => (
+            <span className="tourney-removed-item" key={`${r.tournament_id}/${r.id}`}>
+              <Link className="player-match-link" to={`/player/${r.id}`}>{r.name}</Link>
+              <span className="player-note"> ({r.set_by})</span>
+              {editor && <button type="button" className="match-input" disabled={saving} onClick={() => run(restorePlayer(r.tournament_id, r.id))}>{t("Restore", "Вернуть")}</button>}
+            </span>
+          ))}
+        </div>
+      )}
       {tournament.challonge_only && !tournament.challonge_url && (
         <p className="player-note tourney-note">{t("Played before the site: matches and places come from its published bracket; there are no games, times or drafts. Names without a link aren't matched to a player on the site.",
           "Турнир проходил до сайта: матчи и места взяты из опубликованной сетки, игр, времени и драфтов нет. Имена без ссылки не сопоставлены с игроками сайта.")}</p>
@@ -576,7 +614,7 @@ export function TournamentPage({ tournamentId, initial }: { tournamentId: string
                 {tab === "bracket" && tournament.bracket ? <Bracket rounds={tournament.bracket} unmatched={tournament.unmatched} challonge={!!tournament.challonge_url} />
                   : tab === "matches" ? <Matches tournamentId={tournament.id} />
                   : tab === "stats" ? <Stats tournament={tournament} />
-                  : <Standings tournament={tournament} />}
+                  : <Standings tournament={tournament} onChanged={() => fetchTournament(tournament.id).then(setTournament).catch(() => {})} />}
                 <p className="player-note tourney-note">{tournament.challonge_only
                   ? count(tournament.table.length, ["player", "players"], ["игрок", "игрока", "игроков"])
                   : count(tournament.table.length, ["player with games", "players with games"], ["игрок с играми", "игрока с играми", "игроков с играми"])}</p>

@@ -17,6 +17,8 @@ export type Game = {
   filled_by: string | null;
   // Who gave its technical defeat by hand; null when it's told from the times, or there's none
   technical_by: string | null;
+  // Who annulled its result by hand: shown, but it counts for nothing (no winner, not in the score or stats)
+  annulled_by?: string | null;
 };
 export type ResultSource = "manual" | "challonge" | "technical" | "time" | null;
 export type Organizer = { id: string; name: string; played: boolean };
@@ -36,6 +38,8 @@ export type MatchDetail = {
   challonge_url: string | null;
   // The Abyss phase running on the match's day
   abyss_phase: number | null;
+  // One of its players was removed from the tournament: the match counts for nothing
+  removed_player?: boolean;
 };
 
 export function fetchMatch(id: string, signal?: AbortSignal) {
@@ -149,6 +153,15 @@ export function setTechnicalDefeat(matchId: string, gameId: string, slot: number
 
 export function clearTechnicalDefeat(matchId: string, gameId: string) {
   return authRequest<MatchDetail>("DELETE", `/matches/${encodeURIComponent(matchId)}/games/${encodeURIComponent(gameId)}/technical`);
+}
+
+// Annuls the game's result: it stays on the page but counts for nothing, until taken back.
+export function annulGame(matchId: string, gameId: string) {
+  return authRequest<MatchDetail>("PUT", `/matches/${encodeURIComponent(matchId)}/games/${encodeURIComponent(gameId)}/annulled`);
+}
+
+export function restoreGame(matchId: string, gameId: string) {
+  return authRequest<MatchDetail>("DELETE", `/matches/${encodeURIComponent(matchId)}/games/${encodeURIComponent(gameId)}/annulled`);
 }
 
 export function setMatchWinner(matchId: string, side: number) {

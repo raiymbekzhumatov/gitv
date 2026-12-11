@@ -556,6 +556,29 @@ class TechnicalDefeat(SQLModel, table=True):
     created_at: datetime
 
 
+class AnnulledGame(SQLModel, table=True):
+    """A game whose result was annulled by hand on the match page (services/voided.py) by an event organizer or
+    admin: still shown there, but it counts for nothing (no winner, no times, no picks, not in the match's score,
+    the statistics or Elo); kept apart from imported tables so re-importing never undoes it."""
+
+    draft_id: str = Field(primary_key=True, foreign_key="matchdraft.id")
+    match_id: str = Field(foreign_key="match.id", index=True)
+    set_by: str  # the nickname of who annulled it
+    created_at: datetime
+
+
+class RemovedPlayer(SQLModel, table=True):
+    """A player removed from a tournament by hand on its page (services/voided.py) by an event organizer or admin:
+    their matches in it count for nothing, for them and their opponents alike (as if every game were annulled), and
+    they leave its table. A Challonge-only match of theirs is left out too."""
+
+    tournament_id: str = Field(primary_key=True, foreign_key="tournament.id")
+    player_id: str = Field(primary_key=True)  # the statistics' player key (player_names.player_key)
+    name: str  # their name when removed, to list them on the page
+    set_by: str
+    created_at: datetime
+
+
 class IgnoredTournament(SQLModel, table=True):
     """Tournaments sync never imports: deleted ones (delete-tournaments adds them), test events and the like."""
 
