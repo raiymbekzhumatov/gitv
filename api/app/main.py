@@ -31,6 +31,7 @@ from .routers import (
     schedule,
     stream_api,
     stream_names,
+    stygian,
     tournaments,
     users,
 )
@@ -172,10 +173,11 @@ app.include_router(analytics.router, prefix=settings.api_prefix)
 app.include_router(bets.router, prefix=settings.api_prefix)
 app.include_router(games.router, prefix=settings.api_prefix)
 app.include_router(abyss.router, prefix=settings.api_prefix)
+app.include_router(stygian.router, prefix=settings.api_prefix)
 app.include_router(stream_api.router, prefix=settings.api_prefix)
 app.include_router(stream_names.router, prefix=settings.api_prefix)
 
-# Spiral Abyss icons downloaded from alioth.wiki (services/abyss.py): game assets only, never uploads.
+# Spiral Abyss and Stygian Onslaught pictures from alioth.wiki (services/abyss.py, stygian.py): game assets only.
 ABYSS_ASSETS.mkdir(parents=True, exist_ok=True)
 app.mount(f"{settings.api_prefix}/abyss-assets", StaticFiles(directory=ABYSS_ASSETS), name="abyss-assets")
 

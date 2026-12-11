@@ -183,3 +183,38 @@ def test_phases_answer_from_cache_and_unknown_ones_stay_not_found(session):
         assert ("abyss", 999) not in module._responses
     finally:
         app.dependency_overrides.clear()
+
+
+def test_phase_data_reads_both_keys():
+    from app.services.abyss import phase_data
+
+    assert phase_data({"gi:en:abyss:index:phase:60": PHASE}, "abyss", 60) is PHASE  # since December 2026
+    assert phase_data({"abyss_phase_59_en": PHASE}, "abyss", 59) is PHASE
+    try:
+        phase_data({"other": 1}, "abyss", 1)
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("a page without the phase must fail")
+
+
+def test_the_24th_fetches_and_tells_when_the_next_phase_is_missing(session, monkeypatch):
+    import time as clock
+
+    from app.services import abyss, stygian, sync
+
+    state: dict = {"abyss_at": clock.time()}  # fetched an hour ago: only the 24th fetches again
+    monkeypatch.setattr(sync, "read_state", lambda: dict(state))
+    monkeypatch.setattr(sync, "write_state", lambda **kw: state.update(kw))
+    monkeypatch.setattr(abyss, "fetch_abyss", lambda s: abyss.FetchResult())
+    monkeypatch.setattr(stygian, "fetch_stygian", lambda s: stygian.FetchResult())
+    told: list[str] = []
+    assert abyss.maybe_fetch_abyss(session, told.append, today=date(2026, 12, 23)) is None
+    assert abyss.maybe_fetch_abyss(session, told.append, today=date(2026, 12, 24)) is not None
+    assert len(told) == 1 and "Следующего сезона" in told[0]
+    assert abyss.maybe_fetch_abyss(session, told.append, today=date(2026, 12, 24)) is None  # once on the day
+    session.add(phase_row(61, date(2027, 1, 16), date(2027, 2, 16)))
+    session.commit()
+    state["abyss_checked_on"] = None
+    abyss.maybe_fetch_abyss(session, told.append, today=date(2026, 12, 24))
+    assert len(told) == 1  # the next phase is in: nothing to tell

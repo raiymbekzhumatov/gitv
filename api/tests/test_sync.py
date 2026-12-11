@@ -62,7 +62,7 @@ def site(monkeypatch):
         )
     for name in ("fetch_draft_systems", "build_rosters", "fetch_tournament_info"):
         monkeypatch.setattr(sync_service, name, lambda session, **kw: {})
-    monkeypatch.setattr(sync_service, "maybe_fetch_abyss", lambda session: None)  # never alioth.wiki
+    monkeypatch.setattr(sync_service, "maybe_fetch_abyss", lambda session, **kw: None)  # never alioth.wiki
     monkeypatch.setattr(sync_service, "import_catalog", lambda session: {})  # nor the site's characters
     monkeypatch.setattr(sync_service, "sync_hub", lambda session: None)  # nor HotH Hub
     monkeypatch.setattr(sync_service, "keep_aspig_signed_in", lambda: None)  # nor aspig.gg

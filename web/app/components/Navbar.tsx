@@ -20,6 +20,7 @@ const links: { label: [string, string]; to?: string; also?: string[] }[] = [
   { label: ["Tournaments", "Турниры"], to: "/tournaments", also: ["/tournament/"] },
   { label: ["Characters", "Персонажи"], to: "/characters" },
   { label: ["Abyss", "Бездна"], to: "/abyss", also: ["/abyss/"] },
+  { label: ["Onslaught", "Натиск"], to: "/stygian", also: ["/stygian/"] },
 ];
 
 function NavItem({ label, to, also = [], className = "", badge }: { label: string; to?: string; also?: string[]; className?: string; badge?: number }) {

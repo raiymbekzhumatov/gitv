@@ -201,7 +201,9 @@ def main() -> None:
     aspig_cmd.add_argument("--out", help="The folder (default aspig/<id>)")
     imp_aspig = commands.add_parser("import-aspig", help="Import aspig.gg's tournaments (new validated matches)")
     imp_aspig.add_argument("--json", help="A folder from aspig-dump, in place of the API (replaces its matches)")
-    abyss_cmd = commands.add_parser("fetch-abyss", help="Import Spiral Abyss phases (floor 12) from alioth.wiki")
+    abyss_cmd = commands.add_parser(
+        "fetch-abyss", help="Import Abyss (floor 12) and Stygian Onslaught phases from alioth.wiki"
+    )
     abyss_cmd.add_argument("--refetch", action="store_true", help="Fetch every phase again")
     player_cmd = commands.add_parser("add-player", help="Add a person who played only in bracket-only tournaments")
     player_cmd.add_argument("name", help="The name to show")

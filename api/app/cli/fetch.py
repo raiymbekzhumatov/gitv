@@ -196,6 +196,17 @@ def run_fetch_abyss(refetch: bool) -> None:
     print(f"Abyss: {len(result.phases)} phases stored, {result.icons} icons downloaded.")
     for error in result.errors:
         print("Error:", error)
+    run_fetch_stygian(refetch)
+
+
+def run_fetch_stygian(refetch: bool) -> None:
+    from ..services.stygian import fetch_stygian
+
+    with Session(engine) as session:
+        result = fetch_stygian(session, refetch)
+    print(f"Stygian Onslaught: {len(result.phases)} phases stored, {result.icons} images downloaded.")
+    for error in result.errors:
+        print("Error:", error)
 
 
 def import_hoth_hub() -> None:

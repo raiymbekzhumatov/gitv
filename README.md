@@ -18,7 +18,10 @@ and standings. The site is bilingual (English and Russian).
   the better number; the right one then moves to the left. Signed-in members, three games a day (Moscow time), played out on the server
   (`api/app/services/high_low.py`) so the public leaderboard (today and all time) can trust the scores.
 - **Spiral Abyss** — floor 12 of every Abyss phase since 1.0 (enemies, HP, resistances, moon blessings, boss
-  mechanics; data from alioth.wiki), and on each tournament page the Abyss it was played on.
+  mechanics; data from alioth.wiki), and on each tournament page the Abyss it was played on. alioth is read once a
+  day; on the 24th the next phase must be in, or the owner is told in Telegram.
+- **Stygian Onslaught** (`/stygian`) — every Onslaught since 5.7 from alioth.wiki: the three bosses on the hardest
+  level with their HP on difficulty 5 and 6, resistances, shields, strong and weak elements, buffs and mechanics.
 - **Community** — Discord sign-in; writers post news and articles;
   event organizers schedule matches of the day.
 - **Data page** (`/data`, admins and super admins) — what used to take a command on the server or a change in the
@@ -60,7 +63,7 @@ Challonge embed page ─┘     (api/app/services)
 - **Players.** Only what tournaments publish: nicknames, matches and results. No real names, birthdays or
   avatars are kept.
 - **Outbound requests.** The server only calls the darte.gg public API and draft websocket, Challonge's public
-  embed pages, alioth.wiki's Spiral Abyss pages (at most once a day) and Discord OAuth. Automatic syncing runs
+  embed pages, alioth.wiki's Spiral Abyss and Stygian Onslaught pages (at most once a day) and Discord OAuth. Automatic syncing runs
   once an hour, except that the matches and Challonge brackets of tournaments running now are polled every five
   minutes, and it never bypasses bot protection.
 - **Hardening.** Rate limits on sign-in and every write, role checks on each request, parametrized SQL.

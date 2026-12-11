@@ -204,9 +204,9 @@ def sync(session: Session, cookie: str | None = None) -> SyncResult:
     except (ValueError, KeyError, TypeError) as e:
         session.rollback()
         result.errors.append(f"aspig characters: {e}")
-    # New Spiral Abyss phases from alioth.wiki, at most once a day.
+    # New Spiral Abyss phases from alioth.wiki, at most once a day; checked on the 24th (services/abyss.py).
     try:
-        abyss = maybe_fetch_abyss(session)
+        abyss = maybe_fetch_abyss(session, notify=tell_owner)
         if abyss:
             result.errors += abyss.errors
     except (httpx.HTTPError, ValueError, KeyError) as e:

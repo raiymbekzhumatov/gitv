@@ -475,6 +475,20 @@ class AbyssPhase(SQLModel, table=True):
     fetched_at: datetime
 
 
+class StygianPhase(SQLModel, table=True):
+    """One rotation of Genshin Impact's Stygian Onslaught, from alioth.wiki (services/stygian.py): its three bosses on
+    the hardest level (difficulty 5 and 6, which differ only in HP)."""
+
+    id: int = Field(primary_key=True)  # alioth's phase number, 1 = version 5.7
+    version: str  # e.g. "7.2"
+    starts_on: date  # the phase runs from this day (inclusive) ...
+    ends_on: date  # ... to this one (exclusive)
+    hp5: int | None = None  # the three bosses' HP together, difficulty 5
+    hp6: int | None = None  # ... and 6
+    bosses: str = "[]"  # JSON: [{id, name, variant, title, image, icon, hp5, hp6, res, shields, advantage, ...}]
+    fetched_at: datetime
+
+
 class TournamentWinner(SQLModel, table=True):
     """A tournament winner set by hand (app.cli set-tournament-winner), used only when the final's own data
     can't tell (no times entered). Kept apart from imported tables so re-importing never undoes it."""

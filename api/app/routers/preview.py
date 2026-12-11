@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from sqlmodel import select
 
 from ..database import SessionDep
-from ..models import AbyssPhase, Match, NewsPost
+from ..models import AbyssPhase, Match, NewsPost, StygianPhase
 from ..services.player_names import display_names
 from ..services.stats import elo_ratings, snapshot
 from ..services.stats.standings import tournament_standings
@@ -41,7 +41,7 @@ def percent(part: int, whole: int) -> str:
 @router.get("", response_model=Preview | None)
 def preview(
     session: SessionDep,
-    kind: Literal["player", "tournament", "match", "article", "abyss"],
+    kind: Literal["player", "tournament", "match", "article", "abyss", "stygian"],
     id: str = Query(max_length=200),
     lang: Literal["en", "ru"] = "en",
 ):
@@ -72,6 +72,22 @@ def preview(
         ]
         return Preview(
             title=t(f"Spiral Abyss {phase.version}", f"Витая Бездна {phase.version}"), description=" · ".join(parts)
+        )
+
+    if kind == "stygian":
+        phase = session.get(StygianPhase, row_id(id)) if row_id(id) is not None else None
+        if phase is None:
+            return None
+        names = [b.get("name") for b in json.loads(phase.bosses) if b.get("name")]
+        hp = f"{phase.hp6 / 1_000_000:.1f}".replace(".", "," if ru else ".") if phase.hp6 else "—"
+        parts = [
+            f"{phase.starts_on:%d.%m.%Y} – {phase.ends_on:%d.%m.%Y}",
+            ", ".join(names),
+            t(f"HP {hp}M", f"HP {hp} млн"),
+        ]
+        return Preview(
+            title=t(f"Stygian Onslaught {phase.version}", f"Стигийский натиск {phase.version}"),
+            description=" · ".join(parts),
         )
 
     snap = snapshot(session)
@@ -133,6 +149,7 @@ class Pages(BaseModel):
     tournaments: list[str]
     articles: list[int]
     abyss: list[int]
+    stygian: list[int] = []
 
 
 @router.get("/pages", response_model=Pages)
@@ -145,4 +162,5 @@ def pages(session: SessionDep):
         tournaments=sorted(set(snap.match_tournament.values())),
         articles=[n for n in session.exec(select(NewsPost.id).where(NewsPost.approved_at.is_not(None)))],
         abyss=[a for a in session.exec(select(AbyssPhase.id))],
+        stygian=[a for a in session.exec(select(StygianPhase.id))],
     )

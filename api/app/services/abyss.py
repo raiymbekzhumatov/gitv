@@ -66,6 +66,15 @@ def payload(html: str) -> dict:
     return rev(0)
 
 
+def phase_data(page: dict, kind: str, pid: int) -> dict:
+    """A phase's data in its page's payload. alioth keys it "gi:en:<kind>:index:phase:<n>" since December 2026
+    ("abyss_phase_<n>_en" before, when the old key silently broke the import for a month)."""
+    for key in (f"gi:en:{kind}:index:phase:{pid}", f"{kind}_phase_{pid}_en"):
+        if key in page:
+            return page[key]
+    raise KeyError(f"no phase data on the page (keys: {', '.join(page)})")
+
+
 def phase_dates(span: str) -> tuple[date, date]:
     """'2026/10/16 - 2026/11/16' -> (start, end)."""
     start, end = (datetime.strptime(x.strip(), "%Y/%m/%d").date() for x in span.split("-"))
@@ -126,7 +135,7 @@ def fetch_abyss(session: Session, refetch: bool = False) -> FetchResult:
             try:
                 time.sleep(PAUSE)
                 page = payload(client.get(f"{SITE}/en/gi/abyss/{pid}").raise_for_status().text)["data"]
-                f = floor12(page[f"abyss_phase_{pid}_en"])
+                f = floor12(phase_data(page, "abyss", pid))
             except (httpx.HTTPError, ValueError, KeyError) as e:
                 result.errors.append(f"phase {pid}: {e}")
                 continue
@@ -182,14 +191,46 @@ def fetch_icons(session: Session, client: httpx.Client, errors: list[str]) -> in
     return saved
 
 
-def maybe_fetch_abyss(session: Session) -> FetchResult | None:
-    """fetch_abyss at most once a day (the sync runs hourly); None when it isn't time yet."""
+CHECK_DAY = 24  # by the 24th alioth has the phase starting on the 16th of next month (from the beta)
+
+
+def maybe_fetch_abyss(session: Session, notify=None, today: date | None = None) -> FetchResult | None:
+    """fetch_abyss and fetch_stygian at most once a day (the sync runs hourly), and on the first sync of each month's
+    24th whatever the last time was; None when it isn't time yet. On the 24th the next Abyss phase must be in: if
+    it isn't, or the import failed, the owner is told (notify, the sync's tell_owner), so a change on alioth can't
+    go unseen."""
     from .sync import read_state, write_state
 
-    if time.time() - read_state().get("abyss_at", 0.0) < 24 * 3600:
+    today = today or date.today()
+    state = read_state()
+    check = today.day == CHECK_DAY and state.get("abyss_checked_on") != today.isoformat()
+    if not check and time.time() - state.get("abyss_at", 0.0) < 24 * 3600:
         return None
-    write_state(abyss_at=time.time())
-    return fetch_abyss(session)
+    write_state(abyss_at=time.time(), **({"abyss_checked_on": today.isoformat()} if check else {}))
+    try:
+        result = fetch_abyss(session)
+    except (httpx.HTTPError, ValueError, KeyError) as e:
+        result = FetchResult(errors=[f"alioth.wiki: {e}"])
+    # Stygian Onslaught in the same pass (services/stygian.py); its phases follow versions, not the 16th.
+    from .stygian import fetch_stygian
+
+    try:
+        result.errors += fetch_stygian(session).errors
+    except (httpx.HTTPError, ValueError, KeyError) as e:
+        result.errors.append(f"alioth.wiki onslaught: {e}")
+    if check:
+        missing = not session.exec(select(AbyssPhase).where(AbyssPhase.starts_on > today)).first()
+        if (missing or result.errors) and notify:
+            lines = ["gitv: Бездна или натиск с alioth.wiki не подтянулись."]
+            if missing:
+                lines.append("Следующего сезона (с 16-го) в базе нет.")
+            lines += result.errors[:5]
+            lines.append("Проверь на сервере: venv/bin/python -m app.cli fetch-abyss")
+            try:
+                notify("\n".join(lines))
+            except Exception as e:  # noqa: BLE001 - telling is best effort; the errors still reach the sync log
+                result.errors.append(f"telling the owner: {e}")
+    return result
 
 
 # ---- reading

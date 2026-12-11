@@ -1,0 +1,24 @@
+/* Stygian Onslaught: three boss cards side by side, the archive under them. */
+.stygian-bosses { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 12px; align-items: start; }
+.stygian-boss { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.stygian-boss-top { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; align-items: center; }
+.stygian-boss-image { width: 96px; height: 96px; object-fit: cover; border: 1px solid var(--gitv-border); background: var(--gitv-surface-hover); }
+.stygian-boss-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stygian-boss-name { margin: 0; font: 700 17px/1.2 var(--gitv-font-display); color: var(--gitv-text); overflow-wrap: anywhere; }
+.stygian-boss-variant { color: var(--gitv-gold); font-size: 13px; }
+.stygian-hp { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.stygian-facts { display: flex; flex-direction: column; gap: 4px; }
+.stygian-edge { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--gitv-text-soft); }
+.stygian-edge.is-good .player-label { color: var(--gitv-win); }
+.stygian-edge.is-bad .player-label { color: #f6a35c; }
+.stygian-edge-item { display: inline-flex; align-items: center; gap: 3px; }
+.stygian-buffs p { margin: 0 0 6px; font-size: 12px; line-height: 1.5; color: var(--gitv-text-soft); }
+.stygian-buffs b { color: var(--gitv-text); }
+.stygian-more { align-self: flex-start; }
+.stygian-archive-row { grid-template-columns: 70px 170px auto minmax(0, 1fr) 90px; }
+
+@media (max-width: 760px) {
+  .stygian-archive-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .stygian-archive-row > :nth-child(2), .stygian-archive-row > :nth-child(4) { display: none; }
+  .stygian-archive-row .abyss-archive-bosses { grid-row: 2; grid-column: 1 / -1; }
+}
