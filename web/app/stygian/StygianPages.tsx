@@ -43,7 +43,7 @@ function Header({ phase }: { phase: OnslaughtDetail }) {
   return (
     <header className="player-box player-header">
       <div className="player-label tourney-kicker">
-        <Link className="player-match-link" to="/stygian">{t("Stygian Onslaught", "Стигийский натиск")}</Link>
+        <Link className="player-match-link" to="/stygian">{t("Stygian Onslaught", "Мрачный натиск")}</Link>
         {phase.running && <span className="match-tag abyss-now">{t("Now", "Сейчас")}</span>}
         {phase.upcoming && <span className="match-tag abyss-next">{t("Next", "Следующий")}</span>}
       </div>

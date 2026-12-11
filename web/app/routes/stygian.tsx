@@ -10,8 +10,8 @@ export function meta({ matches, location }: Route.MetaArgs) {
   return siteMeta(
     matches,
     location.pathname,
-    t("Genshin Stygian Onslaught: Bosses, HP & Mechanics · GITV", "Стигийский натиск Genshin: боссы, HP, механики · GITV"),
-    t("Genshin Impact Stygian Onslaught now and in every version: the three bosses, their HP on difficulty 5 and 6, resistances and mechanics.", "Стигийский натиск Genshin Impact сейчас и во всех версиях: три босса, их HP на 5 и 6 сложности, сопротивления и механики."),
+    t("Genshin Stygian Onslaught: Bosses, HP & Mechanics · GITV", "Мрачный натиск Genshin: боссы, HP, механики · GITV"),
+    t("Genshin Impact Stygian Onslaught now and in every version: the three bosses, their HP on difficulty 5 and 6, resistances and mechanics.", "Мрачный натиск Genshin Impact сейчас и во всех версиях: три босса, их HP на 5 и 6 сложности, сопротивления и механики."),
   );
 }
 

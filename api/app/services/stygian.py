@@ -125,8 +125,8 @@ def fetch_stygian(session: Session, refetch: bool = False, client: httpx.Client 
                 time.sleep(PAUSE)
                 page = payload(client.get(f"{SITE}/en/gi/stygian/{pid}").raise_for_status().text)["data"]
                 found = bosses(phase_data(page, "stygian", pid))
-            except (httpx.HTTPError, ValueError, KeyError) as e:
-                result.errors.append(f"onslaught {pid}: {e}")
+            except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
+                result.errors.append(f"onslaught {pid}: {type(e).__name__}: {e}")
                 continue
             session.merge(
                 StygianPhase(

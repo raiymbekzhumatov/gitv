@@ -136,8 +136,8 @@ def fetch_abyss(session: Session, refetch: bool = False) -> FetchResult:
                 time.sleep(PAUSE)
                 page = payload(client.get(f"{SITE}/en/gi/abyss/{pid}").raise_for_status().text)["data"]
                 f = floor12(phase_data(page, "abyss", pid))
-            except (httpx.HTTPError, ValueError, KeyError) as e:
-                result.errors.append(f"phase {pid}: {e}")
+            except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
+                result.errors.append(f"phase {pid}: {type(e).__name__}: {e}")
                 continue
             session.merge(
                 AbyssPhase(
@@ -207,17 +207,21 @@ def maybe_fetch_abyss(session: Session, notify=None, today: date | None = None) 
     if not check and time.time() - state.get("abyss_at", 0.0) < 24 * 3600:
         return None
     write_state(abyss_at=time.time(), **({"abyss_checked_on": today.isoformat()} if check else {}))
+    # Any failure, not only the expected ones: alioth changes its pages without notice (December 2026 it was a
+    # KeyError), and whatever it breaks next must reach the owner below rather than end the sync.
     try:
         result = fetch_abyss(session)
-    except (httpx.HTTPError, ValueError, KeyError) as e:
-        result = FetchResult(errors=[f"alioth.wiki: {e}"])
+    except Exception as e:  # noqa: BLE001
+        session.rollback()
+        result = FetchResult(errors=[f"alioth.wiki: {type(e).__name__}: {e}"])
     # Stygian Onslaught in the same pass (services/stygian.py); its phases follow versions, not the 16th.
     from .stygian import fetch_stygian
 
     try:
         result.errors += fetch_stygian(session).errors
-    except (httpx.HTTPError, ValueError, KeyError) as e:
-        result.errors.append(f"alioth.wiki onslaught: {e}")
+    except Exception as e:  # noqa: BLE001
+        session.rollback()
+        result.errors.append(f"alioth.wiki onslaught: {type(e).__name__}: {e}")
     if check:
         missing = not session.exec(select(AbyssPhase).where(AbyssPhase.starts_on > today)).first()
         if (missing or result.errors) and notify:

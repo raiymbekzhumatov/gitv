@@ -19,8 +19,12 @@ const links: { label: [string, string]; to?: string; also?: string[] }[] = [
   { label: ["Players", "Игроки"], to: "/players", also: ["/player/"] },
   { label: ["Tournaments", "Турниры"], to: "/tournaments", also: ["/tournament/"] },
   { label: ["Characters", "Персонажи"], to: "/characters" },
-  { label: ["Abyss", "Бездна"], to: "/abyss", also: ["/abyss/"] },
-  { label: ["Onslaught", "Натиск"], to: "/stygian", also: ["/stygian/"] },
+];
+
+// Genshin's endgame modes in one drop-down under "Abyss", like the admin pages.
+const endgame: { label: [string, string]; to: string }[] = [
+  { label: ["Spiral Abyss", "Витая Бездна"], to: "/abyss" },
+  { label: ["Stygian Onslaught", "Мрачный натиск"], to: "/stygian" },
 ];
 
 function NavItem({ label, to, also = [], className = "", badge }: { label: string; to?: string; also?: string[]; className?: string; badge?: number }) {
@@ -37,9 +41,9 @@ function NavItem({ label, to, also = [], className = "", badge }: { label: strin
   );
 }
 
-// Admin pages in one drop-down, so they don't crowd the public sections. On phones it opens as a group inside the menu.
-function AdminMenu({ items, badge }: { items: { label: string; to: string; badge?: number }[]; badge?: number }) {
-  const { t } = useLang();
+// Pages in one drop-down (the admin pages, so they don't crowd the public sections; the endgame modes). On phones it
+// opens as a group inside the menu.
+function DropMenu({ label, items, badge }: { label: string; items: { label: string; to: string; badge?: number }[]; badge?: number }) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -60,7 +64,7 @@ function AdminMenu({ items, badge }: { items: { label: string; to: string; badge
     <div className={`gitv-admin${open ? " is-open" : ""}`} ref={box}>
       <button type="button" className={`gitv-nav-link gitv-nav-button gitv-admin-toggle${active ? " is-active" : ""}`}
         aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((v) => !v)}>
-        {t("Admin", "Админка")}{badge ? <span className="unresolved-count">{badge}</span> : null}
+        {label}{badge ? <span className="unresolved-count">{badge}</span> : null}
         <span className="gitv-admin-caret" aria-hidden="true">▾</span>
       </button>
       <div className="gitv-admin-panel">
@@ -119,9 +123,10 @@ export function Navbar() {
         </button>
         <div id="gitv-nav-menu" className={`gitv-nav-menu${open ? " is-open" : ""}`}>
           {links.map(({ label, ...link }) => <NavItem key={label[0]} label={t(...label)} {...link} />)}
+          <DropMenu label={t("Abyss", "Бездна")} items={endgame.map(({ label, to }) => ({ label: t(...label), to }))} />
           {bettor && <NavItem label={points == null ? t("Bets", "Ставки") : `${t("Bets", "Ставки")} · ${points.toLocaleString(locale)}`} to="/bets" />}
           {staff ? (
-            <AdminMenu badge={unresolved} items={[
+            <DropMenu label={t("Admin", "Админка")} badge={unresolved} items={[
               { label: t("Unresolved", "Неразрешённые"), to: "/unresolved", badge: unresolved },
               { label: t("Data", "Данные"), to: "/data" },
               { label: t("Analytics", "Аналитика"), to: "/analytics" },

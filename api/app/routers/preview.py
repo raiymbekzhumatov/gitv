@@ -86,7 +86,7 @@ def preview(
             t(f"HP {hp}M", f"HP {hp} млн"),
         ]
         return Preview(
-            title=t(f"Stygian Onslaught {phase.version}", f"Стигийский натиск {phase.version}"),
+            title=t(f"Stygian Onslaught {phase.version}", f"Мрачный натиск {phase.version}"),
             description=" · ".join(parts),
         )
 

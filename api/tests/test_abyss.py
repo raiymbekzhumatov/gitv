@@ -218,3 +218,20 @@ def test_the_24th_fetches_and_tells_when_the_next_phase_is_missing(session, monk
     state["abyss_checked_on"] = None
     abyss.maybe_fetch_abyss(session, told.append, today=date(2026, 12, 24))
     assert len(told) == 1  # the next phase is in: nothing to tell
+
+
+def test_an_unexpected_failure_still_reaches_the_owner_on_the_24th(session, monkeypatch):
+    from app.services import abyss, stygian, sync
+
+    state: dict = {}
+    monkeypatch.setattr(sync, "read_state", lambda: dict(state))
+    monkeypatch.setattr(sync, "write_state", lambda **kw: state.update(kw))
+
+    def broken(s):
+        raise TypeError("'NoneType' object is not subscriptable")
+
+    monkeypatch.setattr(abyss, "fetch_abyss", broken)
+    monkeypatch.setattr(stygian, "fetch_stygian", broken)
+    told: list[str] = []
+    result = abyss.maybe_fetch_abyss(session, told.append, today=date(2026, 12, 24))
+    assert len(result.errors) == 2 and len(told) == 1 and "TypeError" in told[0]

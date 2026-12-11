@@ -20,7 +20,7 @@ and standings. The site is bilingual (English and Russian).
 - **Spiral Abyss** — floor 12 of every Abyss phase since 1.0 (enemies, HP, resistances, moon blessings, boss
   mechanics; data from alioth.wiki), and on each tournament page the Abyss it was played on. alioth is read once a
   day; on the 24th the next phase must be in, or the owner is told in Telegram.
-- **Stygian Onslaught** (`/stygian`) — every Onslaught since 5.7 from alioth.wiki: the three bosses on the hardest
+- **Stygian Onslaught** (`/stygian`, «Мрачный натиск»; under Abyss in the navbar) — every Onslaught since 5.7 from alioth.wiki: the three bosses on the hardest
   level with their HP on difficulty 5 and 6, resistances, shields, strong and weak elements, buffs and mechanics.
 - **Community** — Discord sign-in; writers post news and articles;
   event organizers schedule matches of the day.

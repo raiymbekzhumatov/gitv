@@ -12,7 +12,7 @@ export const clientLoader = noPreview;
 
 export function meta({ matches, loaderData }: Route.MetaArgs) {
   const t = (en: string, ru: string) => (metaLang(matches) === "ru" ? ru : en);
-  return previewMeta(loaderData, t("Genshin Stygian Onslaught · GITV", "Стигийский натиск Genshin · GITV"), t("Genshin Impact Stygian Onslaught: bosses, HP and mechanics.", "Стигийский натиск Genshin Impact: боссы, HP и механики."), "Genshin Impact");
+  return previewMeta(loaderData, t("Genshin Stygian Onslaught · GITV", "Мрачный натиск Genshin · GITV"), t("Genshin Impact Stygian Onslaught: bosses, HP and mechanics.", "Мрачный натиск Genshin Impact: боссы, HP и механики."), "Genshin Impact");
 }
 
 export default function StygianPhase({ params }: Route.ComponentProps) {
