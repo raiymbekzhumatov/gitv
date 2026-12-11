@@ -2,9 +2,9 @@
 
 Everyone starts at START; a match moves both ratings by K (K_NEW for a player's first NEW_MATCHES matches, then
 K_SETTLED) times the tournament's weight: majors count fully, Abyss Ascend and Abyss New Gen a bit less, fast cups
-less, small organizers half, Abyss Cup Media not at all (by default: admins set the weights and classes on the data
-page, services/site_settings.py). A draw counts half a win. Opponents not on the site (a
-bracket name never tied to a player) are rated too, by that name, but listed nowhere.
+less, small organizers and Aspig's tournaments (aspig.gg) half, Abyss Cup Media not at all (by default: admins set
+the weights and classes on the data page, services/site_settings.py). A draw counts half a win. Opponents not on the
+site (a bracket name never tied to a player) are rated too, by that name, but listed nowhere.
 
 As in chess (FIDE), a rating doesn't decay: a player with no match for ACTIVE_DAYS keeps it but counts as inactive,
 and lists ranked by Elo leave them out or put them last.
@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from sqlmodel import Session, select
 
 from ...models import TournamentInfo
+from ..aspig import PREFIX as ASPIG_PREFIX
 from ..challonge import normalize
 from ..organizers import organizer_resolver
 from ..player_names import display_names
@@ -68,8 +69,11 @@ class Rating:
     history: list[EloStep]  # after each of their matches, in order
 
 
-def tournament_kind(title: str, organizer: str, major: bool) -> str:
-    """A tournament's class for its weight (elo_weights): media, major, series (Ascend, New Gen), fast or other."""
+def tournament_kind(title: str, organizer: str, major: bool, tournament_id: str = "") -> str:
+    """A tournament's class for its weight (elo_weights): aspig (played on aspig.gg, whatever its title), media,
+    major, series (Ascend, New Gen), fast or other."""
+    if tournament_id.startswith(ASPIG_PREFIX):
+        return "aspig"
     s = current()
     if matches_any(s.elo_media_words, title):
         return "media"
@@ -82,9 +86,13 @@ def tournament_kind(title: str, organizer: str, major: bool) -> str:
     return "other"
 
 
-def weight(title: str, organizer: str, major: bool) -> float:
+def class_weight(kind: str) -> float:
+    return float(current().elo_weights[kind])
+
+
+def weight(title: str, organizer: str, major: bool, tournament_id: str = "") -> float:
     """How much a tournament's matches move ratings."""
-    return float(current().elo_weights[tournament_kind(title, organizer, major)])
+    return class_weight(tournament_kind(title, organizer, major, tournament_id))
 
 
 def live_weights(session: Session, tournaments: list[dict]) -> dict[str, float]:
@@ -97,7 +105,7 @@ def live_weights(session: Session, tournaments: list[dict]) -> dict[str, float]:
         system = ((t.get("system") or {}).get("main") or {}).get("title")
         major = t["_id"] in majors or is_major(t["_id"], system, title)
         organizer = resolve(t.get("createdBy"), None)
-        out[t["_id"]] = weight(title, organizer.name if organizer else "", major)
+        out[t["_id"]] = weight(title, organizer.name if organizer else "", major, t["_id"])
     return out
 
 
@@ -130,8 +138,8 @@ def elo_ratings(session: Session, snap: Snapshot, now: datetime | None = None) -
     for mid in matches:
         tid = snap.match_tournament[mid]
         if tid not in kinds:
-            kinds[tid] = tournament_kind(snap.match_info[mid][1], organizer.get(tid, ""), tid in majors)
-        w = float(current().elo_weights[kinds[tid]])
+            kinds[tid] = tournament_kind(snap.match_info[mid][1], organizer.get(tid, ""), tid in majors, tid)
+        w = class_weight(kinds[tid])
         if not w:
             continue
         a_side, b_side = list(snap.match_sides[mid])

@@ -87,6 +87,26 @@ def read_posts(channel: str, ids: list[int], api_id: int, api_hash: str) -> dict
     return asyncio.run(read())
 
 
+def send_to_self(text: str, api_id: int, api_hash: str) -> None:
+    """Posts text to the logged-in user's own Saved Messages (telegram.session): the site's way of telling its owner
+    something needs them. Never asks for a login: without one it raises, as it does without Telethon."""
+    import asyncio
+
+    from telethon import TelegramClient
+
+    async def send() -> None:
+        client = TelegramClient(str(SESSION), api_id, api_hash, flood_sleep_threshold=0)
+        await client.connect()
+        try:
+            if not await client.is_user_authorized():
+                raise RuntimeError("no Telegram login: run app.cli telegram-login")
+            await client.send_message("me", text)
+        finally:
+            await client.disconnect()
+
+    asyncio.run(send())
+
+
 def login(api_id: int, api_hash: str) -> str:
     """Logs in to Telegram in the terminal (phone number, then the code Telegram sends) and keeps the login in
     telegram.session; returns whose it is. Already logged in, it only says so."""

@@ -26,6 +26,7 @@ from sqlalchemy import bindparam
 from sqlmodel import Session, select, text
 
 from ..models import Match, MatchDraft, MatchPick, MatchPlayer, TechnicalDefeat, Tournament
+from .aspig import PREFIX as ASPIG_PREFIX
 
 # A time this many times below or above the tournament's median is reported as suspicious.
 FAST_RATIO = 0.4
@@ -34,6 +35,10 @@ MAX_RESTARTS = 20
 
 # A room time of exactly this is what a player enters for a technical defeat.
 TECH_ROOM_TIME = 300
+# aspig.gg's ADA: a room this long or longer (aspig's total, retries included; 600 for one not cleared) is a technical
+# defeat in that game
+ASPIG_TECH_ROOM = 500
+ASPIG_TECH_RULE = f"комната {ASPIG_TECH_ROOM}+ с (правило турнира)"
 
 KINDS = {
     "technical": "Неполная игра (тех. поражение)",
@@ -123,6 +128,13 @@ MODE_LABELS = {"shiyu": "Abyss"}
 
 def mode_label(mode: str | None) -> str | None:
     return MODE_LABELS.get(mode, mode) if mode else mode
+
+
+def times_count(match_id: str) -> bool:
+    """Whether a match's game times go into time statistics (averages, bests, medians). aspig.gg's don't: its rooms
+    run to 600 s and its times include the seconds lost to retries, so they don't compare with the site's; their
+    results, picks and Elo still count, and their times show on their match pages."""
+    return not match_id.startswith(ASPIG_PREFIX)
 
 
 def has_result(clear_time: int) -> bool:
@@ -276,6 +288,9 @@ def technical_game(
     given = next((p for p in dp if p.slot == by_hand), None)
     if given is not None:
         return TechnicalGame([f"{given.full_name}: тех. поражение {BY_HAND_RULE}"], given.slot, BY_HAND_RULE, True)
+    # aspig.gg's games follow their own rule, not the tournament site's (300 s entered, a time left out)
+    if dp[0].match_id.startswith(ASPIG_PREFIX):
+        return aspig_technical_game(dp, rooms)
     if any(rooms.get(p.slot) is None for p in dp):
         return None
     statuses, reasons = [], []
@@ -295,6 +310,19 @@ def technical_game(
         [leads_on_shared_rooms(rooms[dp[i].slot], rooms[dp[1 - i].slot]) for i in range(2)],
     )
     return TechnicalGame(reasons, loser, rule)
+
+
+def aspig_technical_game(dp: list[MatchPlayer], rooms: dict[int, tuple[int, ...] | None]) -> TechnicalGame | None:
+    """ADA's rule (ASPIG_TECH_ROOM): the player with a room that long takes the game's technical defeat; when both
+    have one, whoever has more such rooms, and on equal counts the times decide. From the room times as they are now,
+    so times corrected by hand (GameResult) count."""
+    slow = [sum(1 for t in rooms.get(p.slot) or () if t >= ASPIG_TECH_ROOM) for p in dp]
+    if slow[0] == slow[1]:
+        return None
+    loser = 0 if slow[0] > slow[1] else 1
+    p = dp[loser]
+    reasons = [f"{p.full_name}: {ASPIG_TECH_RULE} ({'/'.join(map(str, rooms.get(p.slot) or ()))})"]
+    return TechnicalGame(reasons, p.slot, ASPIG_TECH_RULE)
 
 
 def game_results(
@@ -422,7 +450,7 @@ def find_anomalies(session: Session) -> list[Anomaly]:
     # Times compared with the tournament's usual times.
     times_by_tournament: dict[str, list[int]] = defaultdict(list)
     for p in players:
-        if has_result(p.clear_time) and p.draft_id not in technical:
+        if has_result(p.clear_time) and p.draft_id not in technical and times_count(p.match_id):
             times_by_tournament[matches[p.match_id].tournament_id].append(p.clear_time)
     medians = {t: median(v) for t, v in times_by_tournament.items() if v}
 

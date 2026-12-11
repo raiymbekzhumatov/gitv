@@ -30,3 +30,9 @@ media/
 
 # Spiral Abyss icons downloaded from alioth.wiki (app.cli fetch-abyss)
 data/abyss/
+
+# A member's aspig.gg sign-in cookies (app.cli aspig-login)
+aspig_cookies.json*
+
+# Raw API answers saved by app.cli aspig-dump
+aspig/

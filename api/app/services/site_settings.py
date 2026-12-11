@@ -32,6 +32,10 @@ class Spec:
     value_label: tuple[str, str] = ("", "")
 
 
+# Elo weight of each tournament class (services/stats/elo.py tournament_kind); "aspig" is every tournament played
+# on aspig.gg, whatever its title.
+ELO_WEIGHTS_DEFAULT = {"media": 0.0, "major": 1.0, "series": 0.85, "fast": 0.7, "other": 0.5, "aspig": 0.5}
+
 SPECS: list[Spec] = [
     Spec(
         "banners_series",
@@ -64,7 +68,7 @@ SPECS: list[Spec] = [
     Spec(
         "elo_weights",
         "weights",
-        {"media": 0.0, "major": 1.0, "series": 0.85, "fast": 0.7, "other": 0.5},
+        ELO_WEIGHTS_DEFAULT,
         ("Elo weights", "Веса Эло"),
         (
             "How much a tournament's matches move ratings, by its class: 1 counts fully, 0 not at all.",
@@ -117,7 +121,7 @@ SPECS: list[Spec] = [
     Spec("major_overrides", "hidden", {}, ("Majors set by hand", "Мейджоры, заданные вручную")),
 ]
 BY_KEY = {s.key: s for s in SPECS}
-WEIGHT_CLASSES = ("media", "major", "series", "fast", "other")
+WEIGHT_CLASSES = tuple(ELO_WEIGHTS_DEFAULT)
 
 
 @dataclass
@@ -127,7 +131,12 @@ class Values:
 
     def __getattr__(self, key: str) -> Any:
         if key in BY_KEY:
-            return self.raw.get(key, BY_KEY[key].default)
+            spec = BY_KEY[key]
+            value = self.raw.get(key, spec.default)
+            if spec.kind == "weights" and isinstance(value, dict):
+                # A class added since the weights were last saved has its default
+                return spec.default | value
+            return value
         raise AttributeError(key)
 
 

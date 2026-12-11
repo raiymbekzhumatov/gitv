@@ -213,3 +213,62 @@ def import_hoth_hub() -> None:
         print(f"No site tournament for {title}: left out.")
     if result.unknown_players:
         print("Not tied to a player:", ", ".join(sorted(set(result.unknown_players))))
+
+
+def aspig_login() -> None:
+    import sys
+
+    from ..services.aspig import AspigAuthError, AspigClient, cookie_path, parse_cookie_header, save_cookies
+
+    print("Paste the Cookie header of a request to api.aspig.gg (DevTools > Network), then Enter:", file=sys.stderr)
+    cookies = parse_cookie_header(sys.stdin.readline())
+    if not cookies:
+        raise SystemExit("No cookies in that line.")
+    save_cookies(cookies)
+    try:
+        with AspigClient() as client:
+            client.get("tournaments")
+    except AspigAuthError as e:
+        raise SystemExit(f"Saved, but they don't sign in: {e}") from None
+    print(f"Signed in to aspig.gg; {len(cookies)} cookies kept in {cookie_path()}.")
+
+
+def aspig_dump(tournament: str, out_dir: str | None) -> None:
+    from pathlib import Path
+
+    from ..services.aspig import AspigClient, dump_tournament
+
+    out = Path(out_dir or f"aspig/{tournament}")
+    with AspigClient() as client:
+        counts = dump_tournament(client, tournament, out)
+    print(f"Saved tournament {tournament}: {counts['stages']} stages, {counts['matches']} matches, in {out}/.")
+
+
+def import_aspig(folder: str | None) -> None:
+    from pathlib import Path
+
+    from ..services.aspig import AspigClient
+    from ..services.aspig_import import import_saved, repair_characters, sync_aspig
+    from ..services.catalog import import_catalog
+
+    with Session(engine) as session:
+        import_catalog(session)  # the characters the matches name, new ones included
+        repaired = repair_characters(session)  # games stored before the catalog had their characters
+        if folder:
+            result = import_saved(session, Path(folder))
+        else:
+            with AspigClient() as client:
+                result = sync_aspig(session, client)
+    if repaired:
+        print(f"aspig: {repaired} games given characters the catalog lacked before.")
+    print(
+        f"aspig: {', '.join(result.tournaments) or 'no tournaments'}; {result.matches} matches and "
+        f"{result.forfeits} forfeits stored, {result.skipped} not counted (pending, byes)."
+    )
+    if result.unknown_players:
+        print("Not tied to a player:", ", ".join(sorted(result.unknown_players)))
+    if result.unknown_characters:
+        print(
+            "Characters not in the catalog yet (kept, written in once it has them):",
+            ", ".join(sorted(result.unknown_characters)),
+        )

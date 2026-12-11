@@ -51,7 +51,7 @@ def character_stats(
             present[agent_id].add(g.draft_id)
             by_player[agent_id][pid] += 1
             player_wins[agent_id][pid] += g.result == "W"
-            if g.result != "—" and not g.technical:
+            if g.result != "—" and not g.technical and g.timed:
                 times[agent_id].append(g.clear_time)
     for pid, pd in snap.players.items():
         for draft_id, counter in pd.bans_by_draft.items():
@@ -220,7 +220,7 @@ def character_constellations(
             row["wins"] += g.result == "W"
             row["losses"] += g.result == "L"
             row["players"].add(pid)
-            if g.result != "—" and not g.technical:
+            if g.result != "—" and not g.technical and g.timed:
                 row["times"].append(g.clear_time)
     total = sum(r["picks"] for r in by_cons.values())
     return [

@@ -46,6 +46,7 @@ from .match_checks import (
     room_times,
     technical_drafts,
     timers_filled,
+    times_count,
 )
 from .organizers import organizer_resolver
 from .player_names import display_names, merges, player_key, shown_name
@@ -305,7 +306,7 @@ def export_xlsx(session: Session, path: str) -> dict[str, int]:
             s["tech_L" if tech_loser[p.draft_id] is p else "tech_W"] += 1
         elif p.draft_id in technical:
             s["tech_unclear"] += 1
-        if result.get(p.id, NO_RESULT) != NO_RESULT and p.draft_id not in technical:
+        if result.get(p.id, NO_RESULT) != NO_RESULT and p.draft_id not in technical and times_count(p.match_id):
             s["times"].append(p.clear_time)
             s["adj"].append(adj(p))
         s["restarts"] += p.restarts

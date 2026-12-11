@@ -65,6 +65,9 @@ def site(monkeypatch):
     monkeypatch.setattr(sync_service, "maybe_fetch_abyss", lambda session: None)  # never alioth.wiki
     monkeypatch.setattr(sync_service, "import_catalog", lambda session: {})  # nor the site's characters
     monkeypatch.setattr(sync_service, "sync_hub", lambda session: None)  # nor HotH Hub
+    monkeypatch.setattr(sync_service, "keep_aspig_signed_in", lambda: None)  # nor aspig.gg
+    monkeypatch.setattr(sync_service, "import_aspig_matches", lambda session: [])
+    monkeypatch.setattr(sync_service, "repair_aspig_characters", lambda session: 0)
     # Spectator keys of a match's drafts, counted per match asked for
     asked: list[str] = []
 

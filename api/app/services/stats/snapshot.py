@@ -62,6 +62,7 @@ from ..match_checks import (
     room_times,
     technical_drafts,
     timers_filled,
+    times_count,
 )
 from ..player_names import display_names, merges, name_overrides, player_key
 from ..site_settings import is_major
@@ -85,6 +86,8 @@ class PlayedGame:
     first_pick: bool
     agents: list[str]
     restarts: int = 0  # runs restarted in this game
+    # Whether its time goes into time statistics (match_checks.times_count): not aspig.gg's
+    timed: bool = True
     # character id -> constellation it was picked at in this game
     constellations: dict[str, int] = field(default_factory=dict)
 
@@ -563,6 +566,7 @@ def build(session: Session, key: tuple, only: set[str] | None = None) -> Snapsho
                     technical=t is not None,
                     tech_loss=tech_loss,
                     first_pick=d.first_pick_slot == me.slot,
+                    timed=times_count(d.match_id),
                     agents=agents_by_player[me.id],
                     constellations=constellations[me.id],
                     restarts=me.restarts,
@@ -750,11 +754,16 @@ def add_hand_results(
     for r in session.exec(select(LiveMatchResult).where(LiveMatchResult.winner_id.is_not(None))):
         if only is not None and r.tournament_id not in only:
             continue
+        # A side not tied to a player: the name their games are counted under (player_names.player_key) when they
+        # played any, so the two are one person; else "?<name>", as for a bracket name
         a, b = (
-            merged.get(p, p) if p else f"?{n}"
+            merged.get(p, p) if p else (n if n in data else f"?{n}")
             for p, n in ((r.player1_id, r.player1_name), (r.player2_id, r.player2_name))
         )
         winner = merged.get(r.winner_id, r.winner_id)
+        for p, side, name in ((r.player1_id, a, r.player1_name), (r.player2_id, b, r.player2_name)):
+            if p is None and r.winner_id == f"?{name}":  # the winner not tied to a player (aspig_import)
+                winner = side
         if a == b or winner not in (a, b) or (r.tournament_id, frozenset((a, b))) in met:
             continue
         mid = hand_match_id(r.id)

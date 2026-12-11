@@ -313,6 +313,47 @@ title and viewers in `streamstatus`. Without the keys a match counts as on air f
 venv/bin/python -m app.cli poll-stream
 ```
 
+### Aspig's tournaments (aspig.gg)
+
+Aspig runs tournaments on a site of his own, aspig.gg. Its API (api.aspig.gg) answers only a signed-in Discord
+account, every route with data included (401 "Token Not Found" otherwise), and it signs in with cookies alone: a
+short access cookie and a refresh cookie that renews it. Give it a signed-in browser's cookies once:
+
+```bash
+pbpaste | venv/bin/python -m app.cli aspig-login   # the Cookie header of a request to api.aspig.gg (DevTools > Network)
+venv/bin/python -m app.cli aspig-dump 1            # tournament 1 as the API answers it, in aspig/1/
+```
+
+They are kept in `aspig_cookies.json` (`ASPIG_COOKIE_FILE`; not in git, readable by its owner only) and renewed
+there whenever the API says they ran out, and by every sync, so the sign-in doesn't lapse between matches. Once the
+refresh cookie itself is refused, someone signs in on aspig.gg and runs `aspig-login` again: the sync tells the
+site's owner once, in their Telegram Saved Messages (the server's Telegram login, see "The stream"). Aspig's
+tournaments are the Elo class `aspig`, weight 0.5 by default, whatever their titles.
+
+```bash
+venv/bin/python -m app.cli import-aspig                  # new validated matches of every tournament on aspig.gg
+venv/bin/python -m app.cli import-aspig --json aspig/1   # a saved one (aspig-dump), replacing its matches
+```
+
+The sync does the same each hour once someone signed in (`services/aspig_import.py`). Each stage is a tournament
+`aspig-<tournament>-<stage>`, "ADA 5: Swiss" (so a Swiss stage gets no places), organized by Aspig. Only matches aspig
+validated count: played ones with their drafts (bans, picks, joker bans as PREBAN, both boxes), room times as aspig
+totals them (retries included, 600 for a room not cleared); forfeits as technical wins (`livematchresult`, set by
+`aspig.gg`), counted everywhere, Elo included; byes and pending matches not at all. Where the times can't tell (a
+room time never entered), aspig's winner is set (`matchwinner`, source `aspig.gg`). Players are tied by the draft's
+username, then the Discord names; characters by English name (French and old ones in `ALIASES`, the Traveler by
+element). A room of 500 s or more is a technical defeat in that game (ADA's rule), told from the room times, so times
+corrected on the match page count. Their times stay out of every time statistic (averages, bests, the Abyss phase
+median, the data checks: `match_checks.times_count`), since aspig's rooms run to 600 s and include the seconds lost to
+retries; results, picks, bans and Elo count, and each game's times show on its match page.
+
+Each stored match keeps a fingerprint of how aspig gave it (status, result, times, players, drafts): a sync reads the
+drafts of new and changed matches only, stores a changed one again (a result corrected, a forfeit given to the other
+side) and removes one aspig no longer validates; times corrected by hand go back in. A character the catalog doesn't
+know yet is kept with its game and written in once the catalog has it, and the players' rosters (the tournament's
+character pool) are rebuilt after every change. A stage deleted on the data page stays deleted (`ignoredtournament`),
+and deleting it takes its forfeits and hand-set results with it.
+
 ### Draft links
 
 ```bash

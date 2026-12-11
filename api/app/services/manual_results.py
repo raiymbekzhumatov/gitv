@@ -18,8 +18,11 @@ from datetime import UTC, datetime
 from sqlmodel import Session, delete, select
 
 from ..models import DraftState, GameResult, MatchDraft, MatchPlayer, TechnicalDefeat
+from .aspig import PREFIX as ASPIG_PREFIX
 from .match_checks import TECH_ROOM_TIME
 from .raw_trim import draft_raw_json
+
+ASPIG_ROOM_LIMIT = 600
 
 SOURCE = "manual"
 MAX_RESTARTS = 99
@@ -91,13 +94,15 @@ def set_game_result(session: Session, draft_id: str, entries: list[Entry], nickn
         session.flush()
     raw = json.loads(state.raw)
     count = room_count(raw)
+    # aspig.gg's rooms run to 600 s (one not cleared); the tournament site's to 300 (a technical defeat entered)
+    limit = ASPIG_ROOM_LIMIT if draft.match_id.startswith(ASPIG_PREFIX) else TECH_ROOM_TIME
     if not entries or len({e.slot for e in entries}) != len(entries):
         raise ValueError("Give each player's times once.")
     for e in entries:
         if e.slot not in players:
             raise ValueError("No such player in this game.")
-        if len(e.rooms) != count or any(not 0 <= t <= TECH_ROOM_TIME for t in e.rooms):
-            raise ValueError(f"Each room's time must be between 0 and {TECH_ROOM_TIME} seconds.")
+        if len(e.rooms) != count or any(not 0 <= t <= limit for t in e.rooms):
+            raise ValueError(f"Each room's time must be between 0 and {limit} seconds.")
         if not 0 <= e.restarts <= MAX_RESTARTS:
             raise ValueError("Restarts must be between 0 and 99.")
     now = datetime.now(UTC)

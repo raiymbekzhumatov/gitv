@@ -33,6 +33,7 @@ from ..schemas.matches import (
     WinnerIn,
 )
 from ..services import manual_results
+from ..services.aspig_import import running_tournaments
 from ..services.draft_actions import refetch_match
 from ..services.draft_links import OFF_SITE
 from ..services.match_checks import tidy_title
@@ -133,7 +134,8 @@ def list_live_tournaments(session: SessionDep):
     """Tournaments running on the site now (from its public list, asked for at most once an hour), the ones weighing
     most in the Elo rating first, then the newest; not those whose final already has a winner on Challonge."""
     ignored = set(session.exec(select(IgnoredTournament.tournament_id))) | snapshot(session).decided
-    items = [t for t in live_tournaments() if t["_id"] not in ignored]
+    # The tournament site's, and Aspig's running on aspig.gg
+    items = [t for t in live_tournaments() + running_tournaments(session) if t["_id"] not in ignored]
     counts = dict(
         session.exec(
             select(Match.tournament_id, func.count(Match.id))
@@ -144,7 +146,7 @@ def list_live_tournaments(session: SessionDep):
     rows = [
         LiveTournament(
             id=t["_id"],
-            title=tidy_title(t.get("title", "")),
+            title=t["title"] if t.get("_titled") else tidy_title(t.get("title", "")),
             system=((t.get("system") or {}).get("main") or {}).get("title"),
             started_at=t.get("createdAt"),
             image=t.get("image"),

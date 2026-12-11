@@ -8,7 +8,7 @@ import { Box, Status, useAction } from "./shared";
 
 const CLASSES: Record<string, [string, string]> = {
   major: ["Major", "Мейджор"], series: ["Series", "Серия"], fast: ["Fast cup", "Быстрый кубок"],
-  other: ["Other", "Прочие"], media: ["Media", "Медиа"],
+  other: ["Other", "Прочие"], aspig: ["aspig.gg", "aspig.gg"], media: ["Media", "Медиа"],
 };
 
 type Pair = [string, string];

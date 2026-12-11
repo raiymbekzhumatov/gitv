@@ -189,6 +189,21 @@ def sync(session: Session, cookie: str | None = None) -> SyncResult:
     except (httpx.HTTPError, ValueError, KeyError) as e:
         session.rollback()
         result.errors.append(f"catalog: {e}")
+    # Aspig's sign-in, renewed before it can run out; its owner is told once when it can't be. Its matches after the
+    # catalog: they name characters, and one the catalog lacks is left out of a match for good.
+    error = keep_aspig_signed_in()
+    if error:
+        result.errors.append(f"aspig: {error}")
+    else:
+        result.errors += import_aspig_matches(session)
+    # Characters the catalog has gained since, written into the aspig games that named them
+    try:
+        repaired = repair_aspig_characters(session)
+        if repaired:
+            log.info("aspig: %d games given characters the catalog lacked before", repaired)
+    except (ValueError, KeyError, TypeError) as e:
+        session.rollback()
+        result.errors.append(f"aspig characters: {e}")
     # New Spiral Abyss phases from alioth.wiki, at most once a day.
     try:
         abyss = maybe_fetch_abyss(session)
@@ -197,6 +212,79 @@ def sync(session: Session, cookie: str | None = None) -> SyncResult:
     except (httpx.HTTPError, ValueError, KeyError) as e:
         result.errors.append(f"abyss: {e}")
     return result
+
+
+ASPIG_DEAD_MESSAGE = (
+    "gitv: вход в aspig.gg истёк, турниры Aspig больше не обновляются.\n\n"
+    "Войди на aspig.gg, в DevTools → Network скопируй строку Cookie из запроса к api.aspig.gg "
+    "и на сервере в /opt/gitv/app/api запусти: venv/bin/python -m app.cli aspig-login (и вставь её)."
+)
+
+
+def tell_owner(text: str) -> None:
+    """A message to the site's owner, in their Telegram Saved Messages (services/telegram_export.py)."""
+    from ..config import settings
+    from .telegram_export import send_to_self
+
+    if not (settings.telegram_api_id and settings.telegram_api_hash):
+        raise RuntimeError("no Telegram app keys (TELEGRAM_API_ID, TELEGRAM_API_HASH)")
+    send_to_self(text, settings.telegram_api_id, settings.telegram_api_hash)
+
+
+def keep_aspig_signed_in(client_factory=None, notify=tell_owner) -> str | None:
+    """Renews the aspig.gg sign-in (services/aspig.py) on every sync, so it doesn't lapse between matches. When it
+    can't be renewed any more, the owner is told once (notify), and again only after a new sign-in has worked and
+    lapsed in turn. Returns what went wrong, or None (also when no one ever signed in: aspig is off)."""
+    from .aspig import AspigAuthError, AspigClient, cookie_path
+
+    if client_factory is None:
+        if not cookie_path().exists():
+            return None
+        client_factory = AspigClient
+    try:
+        with client_factory() as client:
+            client.refresh()
+    except AspigAuthError as e:
+        if not read_state().get("aspig_told_dead"):
+            try:
+                notify(ASPIG_DEAD_MESSAGE)
+                write_state(aspig_told_dead=True)
+            except Exception as told:  # noqa: BLE001 - told next sync instead
+                log.warning("aspig sign-in lapsed and its owner couldn't be told: %s", told)
+        return str(e)
+    except httpx.HTTPError as e:  # aspig.gg down: not the sign-in's fault, tried again next sync
+        return str(e)
+    if read_state().get("aspig_told_dead"):
+        write_state(aspig_told_dead=False)
+    return None
+
+
+def repair_aspig_characters(session: Session) -> int:
+    from .aspig_import import repair_characters
+
+    return repair_characters(session)
+
+
+def import_aspig_matches(session: Session) -> list[str]:
+    """aspig.gg's new validated matches (services/aspig_import.py), when someone signed in to it; the errors."""
+    from .aspig import AspigAuthError, AspigClient, cookie_path
+    from .aspig_import import sync_aspig
+
+    if not cookie_path().exists():
+        return []
+    try:
+        with AspigClient() as client:
+            found = sync_aspig(session, client)
+    except (AspigAuthError, httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+        session.rollback()
+        return [f"aspig: {e}"]
+    if found.matches or found.forfeits:
+        log.info("aspig: %d matches, %d forfeits added", found.matches, found.forfeits)
+    if found.unknown_characters:
+        # Kept with their games and written in once the catalog has them (repair_aspig_characters); a name that
+        # never turns up there is aspig's own spelling: aspig_import.ALIASES
+        return [f"aspig: characters not in the catalog yet: {', '.join(sorted(found.unknown_characters))}"]
+    return []
 
 
 _live_cache: tuple[float, list[dict]] | None = None

@@ -177,7 +177,7 @@ def character_roster(
         with_it = [g for g in games if agent_id in g.agents]
         decided = [g for g in with_it if g.result in ("W", "L")]
         wins = sum(g.result == "W" for g in decided)
-        timed = [g.clear_time for g in with_it if g.result != "—" and not g.technical]
+        timed = [g.clear_time for g in with_it if g.result != "—" and not g.technical and g.timed]
         changes = history[agent_id]
         # In one tournament: the change into it, compared with the roster before.
         before = None

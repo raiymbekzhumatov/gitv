@@ -24,8 +24,8 @@ def avg(values: list[int]) -> float | None:
 
 
 def timed(games: list[PlayedGame]) -> list[PlayedGame]:
-    """Games whose times count: a result, not technical."""
-    return [g for g in games if g.result != NO_RESULT and not g.technical]
+    """Games whose times count: a result, not technical, and not aspig.gg's (match_checks.times_count)."""
+    return [g for g in games if g.result != NO_RESULT and not g.technical and g.timed]
 
 
 def summary(pd: PlayerData) -> dict:

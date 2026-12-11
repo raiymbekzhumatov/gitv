@@ -35,6 +35,9 @@ venv/bin/python -m app.cli add-manual-games brackets/abyss_cup_major_1_games.jso
 venv/bin/python -m app.cli export-aspirine abysscup_minor_24 abysscup_minor_s2 abysscup_major
 venv/bin/python -m app.cli import-aspirine
 venv/bin/python -m app.cli poll-stream
+pbpaste | venv/bin/python -m app.cli aspig-login     # an aspig.gg Cookie header, renewed by itself from then on
+venv/bin/python -m app.cli aspig-dump 1              # aspig.gg's tournament 1 as its API answers, in aspig/1/
+venv/bin/python -m app.cli import-aspig              # new validated matches of aspig.gg's tournaments (--json aspig/1)
 venv/bin/python -m app.cli read-stream-brackets --days 60
 """
 
@@ -51,10 +54,13 @@ from .archives import (
     telegram_photos,
 )
 from .fetch import (
+    aspig_dump,
+    aspig_login,
     fetch_actions,
     fetch_links,
     fetch_systems,
     fetch_tournaments,
+    import_aspig,
     import_hoth_hub,
     import_matches,
     import_names,
@@ -189,6 +195,12 @@ def main() -> None:
     url_cmd.add_argument("--clear", action="store_true", help="Remove the link and the stored bracket")
     commands.add_parser("check-challonge", help="List where Challonge brackets and the site's matches disagree")
     commands.add_parser("import-hoth-hub", help="Write House of the Hearth's match timers from HotH Hub into the site")
+    commands.add_parser("aspig-login", help="Keep an aspig.gg Cookie header (read from stdin) for its API")
+    aspig_cmd = commands.add_parser("aspig-dump", help="Save an aspig.gg tournament as its API answers, as JSON")
+    aspig_cmd.add_argument("tournament", help="Its id on aspig.gg (aspig.gg/tournament/<id>)")
+    aspig_cmd.add_argument("--out", help="The folder (default aspig/<id>)")
+    imp_aspig = commands.add_parser("import-aspig", help="Import aspig.gg's tournaments (new validated matches)")
+    imp_aspig.add_argument("--json", help="A folder from aspig-dump, in place of the API (replaces its matches)")
     abyss_cmd = commands.add_parser("fetch-abyss", help="Import Spiral Abyss phases (floor 12) from alioth.wiki")
     abyss_cmd.add_argument("--refetch", action="store_true", help="Fetch every phase again")
     player_cmd = commands.add_parser("add-player", help="Add a person who played only in bracket-only tournaments")
@@ -346,6 +358,12 @@ def main() -> None:
         run_fetch_abyss(args.refetch)
     elif args.command == "import-hoth-hub":
         import_hoth_hub()
+    elif args.command == "aspig-login":
+        aspig_login()
+    elif args.command == "aspig-dump":
+        aspig_dump(args.tournament, args.out)
+    elif args.command == "import-aspig":
+        import_aspig(args.json)
     elif args.command == "check-challonge":
         check_challonge()
     elif args.command == "refresh-times":

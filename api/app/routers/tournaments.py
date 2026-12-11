@@ -21,6 +21,7 @@ from ..models import (
     TournamentInfo,
     User,
 )
+from ..services.aspig_import import running_tournaments
 from ..services.banners import banner_for
 from ..services.events import Event, TournamentDates, group_label, site_events, stage_of, tournament_events
 from ..services.organizers import can_run_tournament
@@ -434,7 +435,9 @@ def featured(session: SessionDep) -> list[FeaturedTournament]:
     Challonge counts as finished."""
     ignored = set(session.exec(select(IgnoredTournament.tournament_id))) | snapshot(session).decided
     live = sorted(
-        (t for t in live_tournaments() if t["_id"] not in ignored), key=lambda t: t.get("createdAt") or "", reverse=True
+        (t for t in live_tournaments() + running_tournaments(session) if t["_id"] not in ignored),
+        key=lambda t: t.get("createdAt") or "",
+        reverse=True,
     )
     if live:
         found = {r.id: r for r in rows(session, [t["_id"] for t in live])}
@@ -445,7 +448,7 @@ def featured(session: SessionDep) -> list[FeaturedTournament]:
             items.append(
                 FeaturedTournament(
                     id=t["_id"],
-                    title=title_for(t["_id"], t.get("title", "")),
+                    title=t["title"] if t.get("_titled") else title_for(t["_id"], t.get("title", "")),
                     image=banner_for(t.get("createdBy"), t.get("title"), t.get("image")),
                     live=True,
                     imported=row is not None,

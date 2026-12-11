@@ -302,6 +302,10 @@ function GameSection({ game, match, editor, onSaved }: { game: Game; match: Matc
           {game.technical_by
             ? t("An organizer gave a technical defeat in this game: the winner below comes from it, whatever the times, and the times aren't counted in player stats.",
                 "Организатор назначил в этой игре техническое поражение: победитель ниже определён по нему, каким бы ни было время, а время не учитывается в статистике игроков.")
+            : game.technical_reasons.some((r) => r.includes("правило турнира"))
+            // aspig.gg's ADA (api match_checks.aspig_technical_game)
+            ? t("A room of 500 s or more is a technical defeat by the tournament's rule: the winner below comes from it, and the times aren't counted in player stats.",
+                "Комната 500+ с — тех. поражение по правилу турнира: победитель ниже определён по нему, а время не учитывается в статистике игроков.")
             : game.winner_slot != null
             ? t("Unfinished after a technical defeat: the winner below comes from the technical-defeat rule, and the times aren't counted in player stats.",
                 "Игра не доиграна после технического поражения: победитель ниже определён по правилу тех. поражения, а время не учитывается в статистике игроков.")

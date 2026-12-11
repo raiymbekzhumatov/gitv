@@ -11,14 +11,18 @@ from ..models import (
     DraftAction,
     DraftLink,
     DraftState,
+    GameResult,
     IgnoredTournament,
+    LiveMatchResult,
     Match,
     MatchDraft,
     MatchPick,
     MatchPlayer,
+    MatchWinner,
     PlayerRoster,
     RosterCharacter,
     RosterWeapon,
+    TechnicalDefeat,
     Tournament,
     TournamentPlayer,
     TournamentWinner,
@@ -71,6 +75,16 @@ def delete_tournaments(session: Session, ids: list[str]) -> dict[str, int]:
         "roster weapons": session.exec(delete(RosterWeapon).where(RosterWeapon.roster_id.in_(rosters))).rowcount,
         "rosters": session.exec(delete(PlayerRoster).where(PlayerRoster.tournament_id.in_(ids))).rowcount,
         "picks": session.exec(delete(MatchPick).where(MatchPick.draft_id.in_(draft_ids))).rowcount,
+        # What was set by hand on its matches: it would outlive them otherwise (a winner, times, a technical defeat),
+        # and its upcoming matches resolved by hand (aspig's forfeits too) would still count as technical wins
+        "winners set by hand": session.exec(delete(MatchWinner).where(MatchWinner.match_id.in_(match_ids))).rowcount,
+        "times entered by hand": session.exec(delete(GameResult).where(GameResult.match_id.in_(match_ids))).rowcount,
+        "technical defeats given": session.exec(
+            delete(TechnicalDefeat).where(TechnicalDefeat.match_id.in_(match_ids))
+        ).rowcount,
+        "matches resolved by hand": session.exec(
+            delete(LiveMatchResult).where(LiveMatchResult.tournament_id.in_(ids))
+        ).rowcount,
         "draft actions": session.exec(delete(DraftAction).where(DraftAction.match_id.in_(match_ids))).rowcount,
         "draft states": session.exec(delete(DraftState).where(DraftState.match_id.in_(match_ids))).rowcount,
         "draft links": session.exec(delete(DraftLink).where(DraftLink.match_id.in_(match_ids))).rowcount,

@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     hoth_twitch_channel: str = "abyss_hoth"
     # HotH Hub's integration key (hoth-hub.site): its matches' timers (services/hoth_hub.py); off when unset
     hoth_hub_key: str | None = None
+    # Aspig's tournament site (aspig.gg): its API is read as a signed-in member, whose cookies live in this file
+    # and are renewed as they run out (services/aspig.py; app.cli aspig-login stores them). Never in git.
+    aspig_cookie_file: str = "aspig_cookies.json"
     # Abyss New Gen's: the same, its matches named in prose ("rooz1ee VS liarlialin, под комментарии X & Y")
     newgen_telegram_channel: str = "abyss_new_gen"
     newgen_twitch_channel: str = "abyss_new_gen"
