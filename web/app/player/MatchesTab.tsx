@@ -91,6 +91,8 @@ const KIND_LABELS: Record<EloChange["kind"], [string, string]> = {
   series: ["Abyss Ascend / New Gen", "Abyss Ascend / New Gen"],
   fast: ["fast cup", "быстрый кубок"],
   other: ["smaller organizer", "небольшой организатор"],
+  aspig: ["Aspig's tournament (aspig.gg)", "турнир Aspig (aspig.gg)"],
+  media: ["Abyss Cup Media", "Abyss Cup Media"],
 };
 
 // A match's Elo change, with the sum behind it on hover or focus: K × weight × (result − expected).
@@ -99,6 +101,7 @@ function EloDelta({ elo }: { elo: EloChange }) {
   const num = (n: number, digits = 1) => String(Number(n.toFixed(digits)));
   const signed = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "±") + num(Math.abs(n));
   const outcome = elo.score === 1 ? t("win", "победа") : elo.score === 0 ? t("loss", "поражение") : t("draw", "ничья");
+  const kind = KIND_LABELS[elo.kind] as [string, string] | undefined;
   const tone = elo.change > 0 ? " is-up" : elo.change < 0 ? " is-down" : "";
   return (
     <span className={`player-elo-delta${tone}`} tabIndex={0} aria-label={`${t("Elo", "Эло")} ${signed(elo.change)}`}>
@@ -118,8 +121,11 @@ function EloDelta({ elo }: { elo: EloChange }) {
             ? t("K 40: one of the player's first 10 rated matches (20 after).", "K 40: один из первых 10 рейтинговых матчей игрока (потом 20).")
             : t("K 20: the player has 10+ rated matches.", "K 20: у игрока уже 10+ рейтинговых матчей.")}
           {" "}
-          {t(`Weight ${num(elo.weight, 2)}: ${KIND_LABELS[elo.kind][0]}`, `Вес ${num(elo.weight, 2)}: ${KIND_LABELS[elo.kind][1]}`)}
-          {t(" (majors 1, Ascend/New Gen 0.85, fast cups 0.7, others 0.5).", " (мейджоры 1, Ascend/New Gen 0.85, быстрые кубки 0.7, прочие 0.5).")}
+          {/* A class the API added later than this page (no label yet) leaves the reason out instead of breaking the page */}
+          {kind
+            ? t(`Weight ${num(elo.weight, 2)}: ${kind[0]}`, `Вес ${num(elo.weight, 2)}: ${kind[1]}`)
+            : t(`Weight ${num(elo.weight, 2)}.`, `Вес ${num(elo.weight, 2)}.`)}
+          {t(" (majors 1, Ascend/New Gen 0.85, fast cups 0.7, others and aspig.gg 0.5).", " (мейджоры 1, Ascend/New Gen 0.85, быстрые кубки 0.7, прочие и aspig.gg 0.5).")}
           {" "}
           {elo.expected >= 0.5
             ? t("The player was the favourite: a win gives less, a loss costs more.", "Игрок был фаворитом: победа даёт меньше, поражение стоит больше.")

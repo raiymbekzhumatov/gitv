@@ -21,7 +21,7 @@ export type PlayerMatch = {
 };
 export type EloChange = {
   change: number; before: number; after: number; opponent_before: number;
-  score: number; expected: number; k: number; weight: number; kind: "major" | "series" | "fast" | "other";
+  score: number; expected: number; k: number; weight: number; kind: "major" | "series" | "fast" | "other" | "aspig" | "media";
 };
 export type LastGame = { result: "W" | "L" | "D"; match_id: string; game_no: number; date: string };
 export type Finish = { tournament: { id: string; title: string }; date: string; place: number };
