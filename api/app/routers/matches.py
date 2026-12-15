@@ -362,11 +362,23 @@ def annul_game(
     return fresh_detail(session, m)
 
 
+@router.put("/{match_id}/games/{draft_id}/cancelled", response_model=MatchDetail)
+def cancel_game(
+    match_id: str, draft_id: str, session: SessionDep, editor: Annotated[User, Depends(get_current_result_editor)]
+):
+    """Cancels a game that was never played: it leaves the match page and counts for nothing, whatever times or
+    technical defeat were entered for it by hand (services/voided.py), until taken back like an annulment."""
+    m = editable_match(session, match_id, editor)
+    match_draft(session, m, draft_id)
+    voided.annul_game(session, draft_id, editor.nickname, cancelled=True)
+    return fresh_detail(session, m)
+
+
 @router.delete("/{match_id}/games/{draft_id}/annulled", response_model=MatchDetail)
 def restore_game(
     match_id: str, draft_id: str, session: SessionDep, editor: Annotated[User, Depends(get_current_result_editor)]
 ):
-    """Takes the annulment back: the game counts again."""
+    """Takes the annulment or cancellation back: the game counts (and shows) again."""
     m = editable_match(session, match_id, editor)
     match_draft(session, m, draft_id)
     if not voided.restore_game(session, draft_id):

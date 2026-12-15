@@ -559,12 +559,15 @@ class TechnicalDefeat(SQLModel, table=True):
 class AnnulledGame(SQLModel, table=True):
     """A game whose result was annulled by hand on the match page (services/voided.py) by an event organizer or
     admin: still shown there, but it counts for nothing (no winner, no times, no picks, not in the match's score,
-    the statistics or Elo); kept apart from imported tables so re-importing never undoes it."""
+    the statistics or Elo); kept apart from imported tables so re-importing never undoes it. A cancelled one (a game
+    that was never played, e.g. a stray draft, whatever times were entered for it by hand) counts for nothing the
+    same way and is also left off the match page, listed there only for those who may bring it back."""
 
     draft_id: str = Field(primary_key=True, foreign_key="matchdraft.id")
     match_id: str = Field(foreign_key="match.id", index=True)
     set_by: str  # the nickname of who annulled it
     created_at: datetime
+    cancelled: bool = False
 
 
 class RemovedPlayer(SQLModel, table=True):

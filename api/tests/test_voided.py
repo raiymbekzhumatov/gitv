@@ -99,6 +99,51 @@ def test_taking_the_annulment_back_counts_the_game_again(session, client, world)
     assert len(fresh(session).players["uB"].games) == 2
 
 
+# Cancelled games (never played)
+
+
+def cancel(client, mid="m1", game="m1-g1"):
+    return client.put(f"/api/v1/matches/{mid}/games/{game}/cancelled")
+
+
+def test_only_organizers_and_admins_can_cancel(session, client, world):
+    sign_in(Role.writer)
+    assert cancel(client).status_code == 403
+    sign_in(Role.event_organizer)
+    assert cancel(client).status_code == 200
+    assert cancel(client, game="nope").status_code == 404
+
+
+def test_a_cancelled_game_leaves_the_page_and_counts_for_nothing_even_with_times_entered_by_hand(
+    session, client, world
+):
+    sign_in(Role.admin)
+    body = {
+        "players": [
+            {"slot": 0, "rooms": [50, 50, 50], "restarts": 0},
+            {"slot": 1, "rooms": [60, 60, 60], "restarts": 0},
+        ]
+    }
+    assert client.put("/api/v1/matches/m1/games/m1-g1/result", json=body).status_code == 200
+    match = cancel(client).json()
+    assert [g["id"] for g in match["games"]] == ["m1-g2"]
+    assert match["cancelled_games"] == [{"id": "m1-g1", "game_no": 1, "cancelled_by": "orga"}]
+    assert [s["games_won"] for s in match["sides"]] == [1, 0]
+    listed = client.get("/api/v1/matches", params={"q": ""}).json()["items"]
+    assert next(m for m in listed if m["id"] == "m1")["games"] == 1
+    snap = fresh(session)
+    assert [g.draft_id for g in snap.players["uB"].games] == ["m1-g2"]
+
+
+def test_a_cancelled_game_comes_back_like_an_annulled_one(session, client, world):
+    sign_in(Role.admin)
+    annul(client)
+    cancel(client)  # an annulled game may be cancelled too
+    match = client.delete("/api/v1/matches/m1/games/m1-g1/annulled").json()
+    assert len(match["games"]) == 2 and match["cancelled_games"] == []
+    assert len(fresh(session).players["uB"].games) == 2
+
+
 # Players removed from a tournament
 
 

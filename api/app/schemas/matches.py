@@ -70,6 +70,14 @@ class Game(BaseModel):
     annulled_by: str | None = None
 
 
+class CancelledGame(BaseModel):
+    """A game cancelled by hand as never played (services/voided.py): left off the match page and out of everything."""
+
+    id: str
+    game_no: int
+    cancelled_by: str
+
+
 class Organizer(BaseModel):
     id: str
     name: str
@@ -115,6 +123,8 @@ class MatchDetail(BaseModel):
     abyss_phase: int | None = None
     # One of its players was removed from the tournament (services/voided.py): the match counts for nothing
     removed_player: bool = False
+    # Its games cancelled by hand as never played (services/voided.py), not among games
+    cancelled_games: list[CancelledGame] = []
 
 
 class MatchSummary(BaseModel):

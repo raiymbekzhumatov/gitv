@@ -5,6 +5,10 @@ An annulled game stays on its match page, marked, but counts for nothing: no win
 left out of the match's score (match_views.score_match) and of the statistics and Elo (stats/snapshot.build). A
 removed player's matches in that tournament count for nothing the same way, for their opponents too; they leave its
 table, and their Challonge-only matches there go as well. Both are undone by removing the row.
+
+A cancelled game (AnnulledGame.cancelled) is one that was never played: a stray or test draft, a game entered by
+mistake. It counts for nothing like an annulled one, whatever was entered for it by hand (its times and technical
+defeat stay stored, to come back with it), and the match page leaves it out, listing it only for its editors.
 """
 
 from collections import defaultdict
@@ -19,6 +23,14 @@ from .player_names import player_key
 def annulled_drafts(session: Session, match_ids: list[str] | None = None) -> dict[str, str]:
     """{draft id: who annulled it}, for every game or those of the given matches."""
     query = select(AnnulledGame.draft_id, AnnulledGame.set_by)
+    if match_ids is not None:
+        query = query.where(AnnulledGame.match_id.in_(match_ids))
+    return dict(session.exec(query).all())
+
+
+def cancelled_drafts(session: Session, match_ids: list[str] | None = None) -> dict[str, str]:
+    """{draft id: who cancelled it}, for every game or those of the given matches (a part of annulled_drafts)."""
+    query = select(AnnulledGame.draft_id, AnnulledGame.set_by).where(AnnulledGame.cancelled)
     if match_ids is not None:
         query = query.where(AnnulledGame.match_id.in_(match_ids))
     return dict(session.exec(query).all())
@@ -40,21 +52,21 @@ def has_removed(players: list[MatchPlayer], merged: dict[str, str], removed: set
     return bool(removed) and any(player_key(p, merged) in removed for p in players)
 
 
-def annul_game(session: Session, draft_id: str, nickname: str) -> None:
-    """Annuls the game (see the module). Raises LookupError when there's no such game."""
+def annul_game(session: Session, draft_id: str, nickname: str, cancelled: bool = False) -> None:
+    """Annuls the game, or cancels it (see the module). Raises LookupError when there's no such game."""
     draft = session.get(MatchDraft, draft_id)
     if draft is None:
         raise LookupError(draft_id)
     row = session.get(AnnulledGame, draft_id) or AnnulledGame(
         draft_id=draft_id, match_id=draft.match_id, set_by=nickname, created_at=datetime.now(UTC)
     )
-    row.set_by, row.created_at = nickname, datetime.now(UTC)
+    row.set_by, row.created_at, row.cancelled = nickname, datetime.now(UTC), cancelled
     session.add(row)
     session.commit()
 
 
 def restore_game(session: Session, draft_id: str) -> bool:
-    """Takes the annulment back; returns whether the game was annulled."""
+    """Takes the annulment or cancellation back; returns whether the game was annulled or cancelled."""
     row = session.get(AnnulledGame, draft_id)
     if row is None:
         return False

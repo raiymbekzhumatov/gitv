@@ -40,7 +40,10 @@ export type MatchDetail = {
   abyss_phase: number | null;
   // One of its players was removed from the tournament: the match counts for nothing
   removed_player?: boolean;
+  // Its games cancelled by hand as never played: off the page and out of everything, listed for editors to bring back
+  cancelled_games?: CancelledGame[];
 };
+export type CancelledGame = { id: string; game_no: number; cancelled_by: string };
 
 export function fetchMatch(id: string, signal?: AbortSignal) {
   return getJson<MatchDetail>(`/api/v1/matches/${encodeURIComponent(id)}`, {
@@ -158,6 +161,12 @@ export function clearTechnicalDefeat(matchId: string, gameId: string) {
 // Annuls the game's result: it stays on the page but counts for nothing, until taken back.
 export function annulGame(matchId: string, gameId: string) {
   return authRequest<MatchDetail>("PUT", `/matches/${encodeURIComponent(matchId)}/games/${encodeURIComponent(gameId)}/annulled`);
+}
+
+// Cancels a game that was never played: it leaves the page and counts for nothing, whatever was entered for it by
+// hand, until taken back with restoreGame.
+export function cancelGame(matchId: string, gameId: string) {
+  return authRequest<MatchDetail>("PUT", `/matches/${encodeURIComponent(matchId)}/games/${encodeURIComponent(gameId)}/cancelled`);
 }
 
 export function restoreGame(matchId: string, gameId: string) {

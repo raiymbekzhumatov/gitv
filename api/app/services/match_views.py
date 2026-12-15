@@ -32,6 +32,7 @@ from ..models import (
 )
 from ..routers.abyss import phase_on
 from ..schemas.matches import (
+    CancelledGame,
     Character,
     DraftMove,
     Game,
@@ -71,7 +72,7 @@ from .organizers import can_run_tournament, organizer_resolver, tournament_organ
 from .player_names import display_names, merges, player_key, shown_name
 from .stats import Snapshot, snapshot, tournament_standings
 from .stats.snapshot import waiting
-from .voided import annulled_drafts, has_removed, removed_players
+from .voided import annulled_drafts, cancelled_drafts, has_removed, removed_players
 
 
 def organizers(
@@ -229,8 +230,10 @@ def summaries(session: Session, matches: list[Match], snap: Snapshot) -> list[Ma
         return []
     ids = [m.id for m in matches]
     drafts: dict[str, list[MatchDraft]] = defaultdict(list)
+    cancelled = cancelled_drafts(session, ids)
     for d in session.exec(select(MatchDraft).where(MatchDraft.match_id.in_(ids)).order_by(MatchDraft.game_no)):
-        drafts[d.match_id].append(d)
+        if d.id not in cancelled:
+            drafts[d.match_id].append(d)
     players: dict[str, list[MatchPlayer]] = defaultdict(list)
     for p in session.exec(select(MatchPlayer).where(MatchPlayer.match_id.in_(ids))):
         players[p.match_id].append(p)
@@ -471,7 +474,10 @@ def challonge_match_detail(session: Session, match_id: str) -> MatchDetail | Non
 
 def match_detail(session: Session, m: Match, snap: Snapshot | None = None) -> MatchDetail:
     tournament = session.get(Tournament, m.tournament_id)
-    drafts = list(session.exec(select(MatchDraft).where(MatchDraft.match_id == m.id).order_by(MatchDraft.game_no)))
+    every = list(session.exec(select(MatchDraft).where(MatchDraft.match_id == m.id).order_by(MatchDraft.game_no)))
+    # Games cancelled by hand were never played: off the page, listed only for its editors to bring back
+    cancelled = cancelled_drafts(session, [m.id])
+    drafts = [d for d in every if d.id not in cancelled]
     players = list(session.exec(select(MatchPlayer).where(MatchPlayer.match_id == m.id)))
     picks = list(session.exec(select(MatchPick).where(MatchPick.player_id.in_([p.id for p in players]))))
     actions = list(session.exec(select(DraftAction).where(DraftAction.match_id == m.id).order_by(DraftAction.seq)))
@@ -610,6 +616,9 @@ def match_detail(session: Session, m: Match, snap: Snapshot | None = None) -> Ma
         games=games,
         abyss_phase=phase_on(session, m.created_at.date()),
         removed_player=removed,
+        cancelled_games=[
+            CancelledGame(id=d.id, game_no=d.game_no, cancelled_by=cancelled[d.id]) for d in every if d.id in cancelled
+        ],
     )
 
 

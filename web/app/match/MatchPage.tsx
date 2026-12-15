@@ -5,7 +5,7 @@ import { Brand } from "../components/Brand";
 import { OrganizerName } from "./OrganizerName";
 import { PhaseBody, usePhase } from "../abyss/AbyssView";
 import {
-  annulGame, clearGameResult, clearMatchWinner, clearTechnicalDefeat, fetchMatch, fillGameResult, refetchMatch, restoreGame, setMatchWinner, setTechnicalDefeat,
+  annulGame, cancelGame, clearGameResult, clearMatchWinner, clearTechnicalDefeat, fetchMatch, fillGameResult, refetchMatch, restoreGame, setMatchWinner, setTechnicalDefeat,
   type Character, type DraftMove, type Game, type GamePlayer, type MatchDetail, type Result,
 } from "./api";
 import { useAuth } from "../auth/useCurrentUser";
@@ -290,6 +290,58 @@ function AnnulButton({ match, game, onSaved }: { match: MatchDetail; game: Game;
   </>;
 }
 
+// Cancels a game that was never played (asks first): it leaves the page and counts for nothing, even with times or a
+// technical defeat entered for it by hand.
+function CancelButton({ match, game, onSaved }: { match: MatchDetail; game: Game; onSaved: (m: MatchDetail) => void }) {
+  const { t } = useLang();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const run = () => {
+    if (!window.confirm(t(
+      `Cancel game ${game.game_no} as never played? It will disappear from the match page and won't count anywhere, even with times entered by hand. It can be brought back below the games.`,
+      `Отменить игру ${game.game_no} как несыгранную? Она пропадёт со страницы матча и нигде не будет учитываться, даже если время внесено вручную. Вернуть её можно будет внизу, под играми.`))) return;
+    setSaving(true);
+    setError("");
+    cancelGame(match.id, game.id).then(onSaved)
+      .catch((err) => setError(err instanceof Error ? err.message : t("Couldn't save.", "Не удалось сохранить.")))
+      .finally(() => setSaving(false));
+  };
+  return <>
+    <button type="button" className="match-input" disabled={saving} onClick={run}>{t("Cancel game", "Отменить игру")}</button>
+    {error && <span className="match-result-error" role="alert">{error}</span>}
+  </>;
+}
+
+// The match's cancelled games, for its editors to bring back.
+function CancelledGames({ match, onSaved }: { match: MatchDetail; onSaved: (m: MatchDetail) => void }) {
+  const { t } = useLang();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const cancelled = match.cancelled_games ?? [];
+  if (!cancelled.length) return null;
+  const restore = (id: string) => {
+    setSaving(true);
+    setError("");
+    restoreGame(match.id, id).then(onSaved)
+      .catch((err) => setError(err instanceof Error ? err.message : t("Couldn't save.", "Не удалось сохранить.")))
+      .finally(() => setSaving(false));
+  };
+  return (
+    <section className="player-box match-game">
+      <h2 className="player-box-title">{t("Cancelled games", "Отменённые игры")}</h2>
+      <p className="player-note">{t("Never played: off the page and not counted anywhere. Only organizers see this.",
+        "Не были сыграны: их нет на странице, и они нигде не учитываются. Видно только организаторам.")}</p>
+      {cancelled.map((g) => (
+        <div className="match-winner-control" key={g.id}>
+          <span className="player-label">{t("Game", "Игра")} {g.game_no} · {t("cancelled by", "отменил(а)")} {g.cancelled_by}</span>
+          <button type="button" className="match-input" disabled={saving} onClick={() => restore(g.id)}>{t("Bring back", "Вернуть игру")}</button>
+        </div>
+      ))}
+      {error && <p className="match-result-error" role="alert">{error}</p>}
+    </section>
+  );
+}
+
 function GameSection({ game, match, editor, onSaved }: { game: Game; match: MatchDetail; editor: boolean; onSaved: (m: MatchDetail) => void }) {
   const [editing, setEditing] = useState<"times" | "technical" | null>(null);
   const { t } = useLang();
@@ -318,6 +370,7 @@ function GameSection({ game, match, editor, onSaved }: { game: Game; match: Matc
             </button>
             </>}
             {!match.removed_player && <AnnulButton match={match} game={game} onSaved={onSaved} />}
+            <CancelButton match={match} game={game} onSaved={onSaved} />
           </span>
         )}
       </h2>
@@ -533,6 +586,7 @@ export function MatchPage({ matchId, initial }: { matchId: string; initial: Matc
                   <MatchHeader match={match} editor={editor} onSaved={setMatch} />
                   <MatchAbyss match={match} />
                   {match.games.map((game) => <GameSection game={game} match={match} editor={editor} onSaved={setMatch} key={game.id} />)}
+                  {editor && <CancelledGames match={match} onSaved={setMatch} />}
                 </>}
           </div>
         </div>
