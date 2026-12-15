@@ -390,8 +390,10 @@ def poll_live(session: Session) -> SyncResult:
     result.errors += times.errors
     if not running:
         return result
+    # Every poll: details for the ones with their first matches now, and the links of the ones already here, which
+    # organizers often add once the tournament is under way (a Challonge bracket set up after the first games).
+    result.imported = add_running_info(session, running)
     if imported.saved:
-        result.imported = add_running_info(session, running)
         result.draft_links = fetch_draft_links(session).saved
         drafts = fetch_draft_actions(session)
         result.drafts = drafts.saved
@@ -503,10 +505,27 @@ def update_live_rosters(session: Session, m: dict, keys: dict[str, str | None], 
 
 def add_running_info(session: Session, running: list[dict]) -> list[str]:
     """Details for running tournaments that have their first matches now, from the running list, marked not
-    finished so the hourly sync completes them once they end. Returns the titles of the new ones."""
-    have = set(session.exec(select(TournamentInfo.tournament_id)))
+    finished so the hourly sync completes them once they end; for those already here, their links again (the list
+    is the hourly-cached one, so a link added on the site shows within the hour). Returns the titles of the new ones."""
+    infos = {i.tournament_id: i for i in session.exec(select(TournamentInfo))}
     imported = set(session.exec(select(Tournament.id)))
-    new = [t for t in running if t["_id"] in imported and t["_id"] not in have]
+    new = [t for t in running if t["_id"] in imported and t["_id"] not in infos]
+    changed = False
+    for t in running:
+        info = infos.get(t["_id"])
+        if not info or info.is_finished:
+            continue
+        # A link set by hand (set-challonge-url) stays while the site has none.
+        url = challonge_link(t.get("links")) or info.challonge_url
+        site_links = links(t.get("links"))
+        if (url, site_links, t.get("image")) != (info.challonge_url, info.links, info.image):
+            info.challonge_url, info.links, info.image = url, site_links, t.get("image")
+            session.add(info)
+            changed = True
+    if not new:
+        if changed:
+            session.commit()
+        return []
     names: dict[str, str | None] = {}
     with httpx.Client(timeout=15) as client:
         for creator in {t.get("createdBy") for t in new} - {None}:

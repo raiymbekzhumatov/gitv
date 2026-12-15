@@ -106,6 +106,24 @@ class TestLivePoll:
         info = session.get(TournamentInfo, "live1")
         assert info is not None and not info.is_finished and info.image == "x.webp"
 
+    def test_picks_up_a_challonge_link_added_while_running(self, session, site):
+        site["live1"] = [site_match("m1")]
+        sync_service.poll_live(session)
+        assert session.get(TournamentInfo, "live1").challonge_url is None
+        site["running"][0]["links"] = [{"url": "https://challonge.com/hoth_fast_18"}, {"url": "https://t.me/x"}]
+        assert sync_service.poll_live(session).imported == []  # no new matches, not a new tournament
+        info = session.get(TournamentInfo, "live1")
+        assert info.challonge_url == "https://challonge.com/hoth_fast_18"
+        assert json.loads(info.links) == [{"kind": "telegram", "url": "https://t.me/x"}]
+
+    def test_keeps_a_challonge_link_set_by_hand(self, session, site):
+        site["live1"] = [site_match("m1")]
+        sync_service.poll_live(session)
+        session.get(TournamentInfo, "live1").challonge_url = "https://challonge.com/by_hand"
+        session.commit()
+        sync_service.poll_live(session)
+        assert session.get(TournamentInfo, "live1").challonge_url == "https://challonge.com/by_hand"
+
     def test_stored_matches_keep_their_drafts(self, session, site):
         site["live1"] = [site_match("m1")]
         sync_service.poll_live(session)
