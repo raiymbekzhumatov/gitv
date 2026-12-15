@@ -13,6 +13,16 @@ def default_settings():
     site_settings.use_defaults()
 
 
+@pytest.fixture(autouse=True)
+def challonge_usage(tmp_path, monkeypatch):
+    """Challonge's API use counted in a file of the test's own, with nothing fetched yet."""
+    from app.services import challonge
+
+    monkeypatch.setattr(challonge, "USAGE_FILE", tmp_path / "challonge-usage.json")
+    monkeypatch.setattr(challonge, "_cache", {})
+    return challonge.USAGE_FILE
+
+
 @pytest.fixture
 def session():
     """An empty in-memory database: tests never touch gitv.db."""

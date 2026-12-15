@@ -235,6 +235,10 @@ def test_fetching_the_same_bracket_again_keeps_its_date(session, monkeypatch):
     assert session.get(ChallongeBracket, "t").fetched_at.replace(tzinfo=UTC) == datetime(2026, 1, 1, tzinfo=UTC)
 
     store = {"tournament": {"state": "complete"}}
+    challonge.fetch_challonge(session, running={"t"})  # asked an hour ago at most: not again
+    assert session.get(ChallongeBracket, "t").state is None
+    challonge.USAGE_FILE.unlink()  # an hour later
+    challonge._cache.clear()
     challonge.fetch_challonge(session, running={"t"})
     row = session.get(ChallongeBracket, "t")
     assert row.state == "complete" and row.fetched_at.replace(tzinfo=UTC) > datetime(2026, 1, 2, tzinfo=UTC)
@@ -339,3 +343,105 @@ def test_fetch_store_never_shows_the_key(monkeypatch):
         challonge.fetch_store("https://challonge.com/ru/x", client)
     assert "secret-key" not in str(e.value) and "401" in str(e.value)
     assert asked[0].path == "/v1/tournaments/x.json" and asked[0].params["include_matches"] == "1"
+
+
+def test_the_key_never_reaches_the_log(monkeypatch):
+    import logging
+
+    from app.services import challonge
+
+    monkeypatch.setattr(challonge.settings, "challonge_api_key", "secret-key")
+    record = logging.LogRecord("httpx", logging.INFO, "", 0, "GET %s", ("https://x/?api_key=secret-key",), None)
+    challonge.HideKey().filter(record)
+    assert record.getMessage() == "GET https://x/?api_key=***"
+
+
+def test_api_use_is_counted_cached_and_capped(monkeypatch):
+    import httpx
+
+    from app.services import challonge
+
+    monkeypatch.setattr(challonge.settings, "challonge_api_key", "k")
+    asked = []
+
+    def answer(request):
+        asked.append(request.url.path)
+        return httpx.Response(200, json=api_answer([api_match(1, 1, 1, 2, 1, "1-0")]))
+
+    client = httpx.Client(transport=httpx.MockTransport(answer))
+    challonge.fetch_store("https://challonge.com/a", client, live=True)
+    challonge.fetch_store("https://challonge.com/a", client, live=True)  # the hour's copy
+    assert len(asked) == 1 and challonge.asked_recently("https://challonge.com/a")
+    challonge.fetch_store("https://challonge.com/a", client)  # a finished one is asked for again
+    assert len(asked) == 2 and challonge.read_usage()["count"] == 2
+
+    usage = challonge.read_usage()
+    challonge.USAGE_FILE.write_text(json.dumps({**usage, "count": challonge.LIVE_BUDGET}))
+    with pytest.raises(ValueError, match="budget"):
+        challonge.fetch_store("https://challonge.com/b", client, live=True)
+    challonge.fetch_store("https://challonge.com/b", client)  # the rest is for finished tournaments
+    challonge.USAGE_FILE.write_text(json.dumps({**usage, "count": challonge.BUDGET}))
+    with pytest.raises(ValueError, match="budget"):
+        challonge.fetch_store("https://challonge.com/c", client)
+    assert len(asked) == 3
+
+
+def test_a_new_month_starts_the_count_again():
+    from datetime import datetime
+
+    from app.services import challonge
+
+    challonge.USAGE_FILE.write_text(json.dumps({"month": "2026-11", "count": 480, "asked": {}}))
+    assert challonge.read_usage(datetime(2026, 12, 1, tzinfo=UTC))["count"] == 0
+
+
+def test_finished_brackets_are_asked_again_only_for_a_while(session, monkeypatch):
+    from datetime import timedelta
+
+    import httpx
+
+    from app.models import Tournament, TournamentInfo
+    from app.services import challonge
+
+    monkeypatch.setattr(challonge.settings, "challonge_api_key", "k")
+    now = datetime.now(UTC)
+    for tid, ended, fetched in (("old", 30, 29), ("recent", 2, 1), ("taken_live", 30, 31)):
+        session.add(Tournament(id=tid, title=tid))
+        session.add(
+            TournamentInfo(
+                tournament_id=tid,
+                challonge_url=f"https://challonge.com/{tid}",
+                is_finished=True,
+                finished_at=now - timedelta(days=ended),
+            )
+        )
+        session.add(
+            ChallongeBracket(
+                tournament_id=tid,
+                url=f"https://challonge.com/{tid}",
+                state="underway",
+                raw='{"tournament": {"state": "underway"}}',
+                fetched_at=now - timedelta(days=fetched),
+            )
+        )
+    session.add(TournamentPlayer(tournament_id="taken_live", user_id="a", full_name="a"))
+    session.add(TournamentPlayer(tournament_id="recent", user_id="a", full_name="a"))
+    session.commit()
+    asked = []
+    monkeypatch.setattr(
+        challonge,
+        "fetch_store",
+        lambda url, client, live=False: asked.append(url) or {"tournament": {"state": "underway"}},
+    )
+    monkeypatch.setattr(challonge, "PAUSE", 0)
+    real = httpx.Client
+    monkeypatch.setattr(
+        challonge.httpx,
+        "Client",
+        lambda **kw: real(transport=httpx.MockTransport(lambda request: httpx.Response(200, json=[]))),
+    )
+    challonge.fetch_challonge(session)
+    assert sorted(asked) == ["https://challonge.com/recent", "https://challonge.com/taken_live"]
+    asked.clear()
+    challonge.fetch_challonge(session)  # taken_live now has today's date: only the recent one again
+    assert asked == ["https://challonge.com/recent"]

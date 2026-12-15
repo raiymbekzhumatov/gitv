@@ -466,7 +466,7 @@ def bracket_pair(store: dict, known: str | None, day: set[str]) -> tuple[str, st
 def fetch_bracket(url: str) -> dict:
     """A Challonge bracket in the shape of its embed page's TournamentStore, from Challonge's API (see
     services/challonge.py)."""
-    return fetch_store(url)
+    return fetch_store(url, live=True)
 
 
 def live_status(session: Session, channel: str, now: datetime) -> StreamStatus | None:

@@ -18,9 +18,10 @@ import re
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from difflib import SequenceMatcher
 from functools import lru_cache
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
@@ -39,6 +40,19 @@ from .darte import API
 
 log = logging.getLogger("gitv.challonge")
 
+
+class HideKey(logging.Filter):
+    """httpx logs every request's URL, and Challonge's API key rides in it (api_key): masked before it reaches a log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        key = settings.challonge_api_key
+        if key and key in record.getMessage():
+            record.msg, record.args = record.getMessage().replace(key, "***"), None
+        return True
+
+
+logging.getLogger("httpx").addFilter(HideKey())
+
 STORE_MARKER = "window._initialStoreState['TournamentStore'] = "
 HEADERS = {"User-Agent": "Mozilla/5.0 (GITV stats)"}
 # A finished bracket: finalized, or all played and only waiting for the organizer to finalize it.
@@ -47,6 +61,18 @@ FINISHED_STATES = ("complete", "awaiting_review")
 PAUSE = 2.0
 # Challonge's official API (v1): a tournament with its participants and matches
 CHALLONGE_API = "https://api.challonge.com/v1/tournaments/{id}.json"
+# Challonge's free plan allows 500 API requests a month (more get 429). Each bracket is one request; the count is kept
+# per calendar month (UTC) in USAGE_FILE, shared by the API and the worker beside it. A running tournament's bracket
+# and the stream's are asked for at most once per LIVE_REFRESH (asked_recently, the cache in fetch_store), and only
+# while the month has used fewer than LIVE_BUDGET, so finished tournaments always have the rest (up to BUDGET).
+USAGE_FILE = Path(__file__).resolve().parents[2] / ".challonge-usage.json"
+BUDGET = 480
+LIVE_BUDGET = 380
+LIVE_REFRESH = timedelta(hours=1)
+# A finished tournament whose bracket the organizer left unfinished is asked for again, hourly at most, this long
+REFETCH_FOR = timedelta(days=14)
+# Brackets this process has fetched lately: {api id: (when, store)}
+_cache: dict[str, tuple[datetime, dict]] = {}
 # Two scores of a set: "3-1", "-1-2" (a negative score)
 SET_SCORE = re.compile(r"^\s*(-?\d+)\s*-\s*(-?\d+)\s*$")
 # Path prefixes for Challonge's translations: challonge.com/ru/<slug>.
@@ -164,28 +190,72 @@ def store_from_api(answer: dict) -> dict:
     }
 
 
-def fetch_store(url: str, client: httpx.Client | None = None) -> dict:
-    """A Challonge bracket by its link, from Challonge's API (store_from_api). ValueError without the API key, for a
-    link that isn't a bracket, or when Challonge doesn't give it (the message never carries the key)."""
+def read_usage(now: datetime | None = None) -> dict:
+    """This month's use of Challonge's API: {"month": "2026-12", "count": requests, "asked": {api id: ISO time}}."""
+    month = (now or datetime.now(UTC)).strftime("%Y-%m")
+    try:
+        usage = json.loads(USAGE_FILE.read_text())
+    except (OSError, ValueError):
+        usage = {}
+    if usage.get("month") != month:
+        usage = {"month": month, "count": 0, "asked": usage.get("asked") or {}}
+    return usage
+
+
+def asked_recently(url: str, within: timedelta = LIVE_REFRESH, now: datetime | None = None) -> bool:
+    """Whether Challonge was asked for this bracket less than `within` ago (by any process)."""
+    try:
+        when = read_usage(now)["asked"].get(api_id(url))
+    except ValueError:
+        return False
+    return bool(when) and (now or datetime.now(UTC)) - datetime.fromisoformat(when) < within
+
+
+def _count(bracket: str, now: datetime) -> None:
+    usage = read_usage(now)
+    usage["count"] += 1
+    usage["asked"] = {k: v for k, v in usage["asked"].items() if now - datetime.fromisoformat(v) < timedelta(days=2)}
+    usage["asked"][bracket] = now.isoformat()
+    try:
+        USAGE_FILE.write_text(json.dumps(usage))
+    except OSError:
+        log.warning("couldn't record Challonge API use in %s", USAGE_FILE)
+
+
+def fetch_store(url: str, client: httpx.Client | None = None, live: bool = False) -> dict:
+    """A Challonge bracket by its link, from Challonge's API (store_from_api). live (a running tournament, the stream):
+    the copy fetched in the last LIVE_REFRESH when there is one, and nothing past LIVE_BUDGET. ValueError without the
+    API key, for a link that isn't a bracket, over the month's budget, or when Challonge doesn't give it (the message
+    never carries the key)."""
     key = settings.challonge_api_key
     if not key:
         raise ValueError("CHALLONGE_API_KEY is not set")
+    bracket = api_id(url)
+    now = datetime.now(UTC)
+    if live and bracket in _cache and now - _cache[bracket][0] < LIVE_REFRESH:
+        return _cache[bracket][1]
+    used = read_usage(now)["count"]
+    if used >= (LIVE_BUDGET if live else BUDGET):
+        raise ValueError(f"Challonge API: this month's budget is used ({used} requests)")
     own = client is None
     client = client or httpx.Client(timeout=30)
     try:
         r = client.get(
-            CHALLONGE_API.format(id=api_id(url)),
+            CHALLONGE_API.format(id=bracket),
             params={"api_key": key, "include_participants": 1, "include_matches": 1},
             headers={"Accept": "application/json", "User-Agent": "GITV stats"},
         )
+        _count(bracket, now)
         if r.status_code != 200:
             raise ValueError(f"Challonge API answered {r.status_code}")
-        return store_from_api(r.json())
+        store = store_from_api(r.json())
     except httpx.HTTPError as e:
         raise ValueError(f"Challonge API unreachable: {type(e).__name__}") from None
     finally:
         if own:
             client.close()
+    _cache[bracket] = (now, store)
+    return store
 
 
 def challonge_link(links: list[dict] | None) -> str | None:
@@ -551,6 +621,22 @@ def stored_results(
     return results
 
 
+def recently_finished(info: TournamentInfo) -> bool:
+    """Finished on the site less than REFETCH_FOR ago (or when isn't known)."""
+    if info.finished_at is None:
+        return True
+    when = info.finished_at if info.finished_at.tzinfo else info.finished_at.replace(tzinfo=UTC)
+    return datetime.now(UTC) - when < REFETCH_FOR
+
+
+def taken_before_the_end(row: ChallongeBracket, info: TournamentInfo) -> bool:
+    """The stored bracket was fetched while the tournament still ran: it wants one more look now it's over."""
+    if info.finished_at is None or row.fetched_at is None:
+        return False
+    aware = lambda d: d if d.tzinfo else d.replace(tzinfo=UTC)  # noqa: E731
+    return aware(row.fetched_at) < aware(info.finished_at)
+
+
 @dataclass
 class FetchResult:
     fetched: list[str] = field(default_factory=list)  # tournament ids
@@ -578,13 +664,21 @@ def fetch_challonge(session: Session, refetch: bool = False, running: set[str] |
             for i in infos
             if i.tournament_id in running
             and not (i.tournament_id in stored and stored_bracket(stored[i.tournament_id]).final_decided)
+            and not asked_recently(i.challonge_url)
         ]
     else:
         wanted = [
             i
             for i in infos
             if i.is_finished
-            and (refetch or i.tournament_id not in stored or stored[i.tournament_id].state != "complete")
+            and (
+                refetch
+                or i.tournament_id not in stored
+                or (
+                    stored[i.tournament_id].state not in FINISHED_STATES
+                    and (recently_finished(i) or taken_before_the_end(stored[i.tournament_id], i))
+                )
+            )
         ]
     have_players = set(session.exec(select(TournamentPlayer.tournament_id)))
     # Challonge-only tournaments have no participants list on the site.
@@ -598,7 +692,7 @@ def fetch_challonge(session: Session, refetch: bool = False, running: set[str] |
             if n:
                 time.sleep(PAUSE)
             try:
-                store = fetch_store(info.challonge_url, client)
+                store = fetch_store(info.challonge_url, client, live=running is not None)
                 participants = []
                 if info.tournament_id not in only and not (running is not None and info.tournament_id in have_players):
                     response = client.get(f"{API}/drafts/players", params={"tournament": info.tournament_id})
@@ -620,8 +714,10 @@ def fetch_challonge(session: Session, refetch: bool = False, running: set[str] |
             raw = json.dumps(store, ensure_ascii=False)
             known = stored.get(info.tournament_id)
             # The same bracket again leaves the row alone: a new date would have all the statistics rebuilt (data_key),
-            # and the live poll fetches running tournaments' brackets every two minutes.
-            if not known or known.raw != raw or known.url != info.challonge_url:
+            # and the live poll asks for running tournaments' brackets every hour.
+            # One taken while the tournament ran gets today's date even unchanged, so it isn't asked for again.
+            info_stale = known is not None and running is None and taken_before_the_end(known, info)
+            if not known or known.raw != raw or known.url != info.challonge_url or info_stale:
                 session.merge(
                     ChallongeBracket(
                         tournament_id=info.tournament_id,
