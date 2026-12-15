@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     # (free), else, or when it makes nothing of it, by a model with vision through the Anthropic API when this key is
     # set (services/stream_schedule.py); with neither, such posts are skipped.
     anthropic_api_key: str | None = None
+    # Challonge's API key (challonge.com, Settings > Developer API): brackets are read through its API, since its pages
+    # are behind a bot check (services/challonge.py fetch_store). Without it no bracket is fetched.
+    challonge_api_key: str | None = None
     schedule_model: str = "claude-haiku-5-5"
 
     model_config = SettingsConfigDict(env_file=".env")

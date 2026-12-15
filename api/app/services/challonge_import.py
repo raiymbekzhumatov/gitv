@@ -10,15 +10,13 @@ estimated from the bracket's id against the brackets of site tournaments, whose 
 """
 
 import json
-import re
 from datetime import UTC, datetime
 from pathlib import Path
 
-import httpx
 from sqlmodel import Session, func, select
 
 from ..models import ChallongeBracket, ChallongeTournament, Match, OrganizerAlias, Tournament, TournamentInfo
-from .challonge import HEADERS, module_url, parse_store
+from .challonge import api_id, fetch_store, module_url, parse_store
 from .site_settings import title_for
 
 PREFIX = "challonge-"
@@ -26,12 +24,7 @@ PREFIX = "challonge-"
 
 def slug_of(url: str) -> str:
     """The bracket's slug: challonge.com/ru/afc_fast_5 -> afc_fast_5; <community>.challonge.com/x -> community-x."""
-    module = module_url(url)
-    if module is None:
-        raise ValueError(f"not a Challonge bracket link: {url}")
-    host, slug = re.match(r"https://([^/]+)/([^/]+)/module$", module).groups()
-    sub = host.removesuffix("challonge.com").rstrip(".")
-    return f"{sub}-{slug}" if sub else slug
+    return api_id(url)
 
 
 def date_anchors(session: Session) -> list[tuple[int, datetime]]:
@@ -67,13 +60,6 @@ def estimate_date(anchors: list[tuple[int, datetime]], challonge_id: int) -> dat
     when = datetime.fromtimestamp(my + slope * (challonge_id - mx), UTC)
     # Whole days: the estimate is not better than that.
     return when.replace(hour=12, minute=0, second=0, microsecond=0)
-
-
-def fetch_store(url: str) -> dict:
-    with httpx.Client(timeout=30, headers=HEADERS, follow_redirects=True) as client:
-        r = client.get(module_url(url))
-        r.raise_for_status()
-        return parse_store(r.text)
 
 
 def store_from_file(path: str) -> dict:

@@ -63,7 +63,7 @@ from sqlmodel import Session, select
 
 from ..config import settings
 from ..models import ChallongeAlias, StreamMatch, StreamStatus, StreamTeam
-from .challonge import HEADERS, module_url, normalize, parse_store
+from .challonge import fetch_store, module_url, normalize
 from .player_names import LOOSE_MIN, loose
 
 log = logging.getLogger(__name__)
@@ -464,10 +464,9 @@ def bracket_pair(store: dict, known: str | None, day: set[str]) -> tuple[str, st
 
 
 def fetch_bracket(url: str) -> dict:
-    """A Challonge bracket's TournamentStore, from its public embed page (see services/challonge.py)."""
-    page = httpx.get(module_url(url), headers=HEADERS, timeout=30, follow_redirects=True)
-    page.raise_for_status()
-    return parse_store(page.text)
+    """A Challonge bracket in the shape of its embed page's TournamentStore, from Challonge's API (see
+    services/challonge.py)."""
+    return fetch_store(url)
 
 
 def live_status(session: Session, channel: str, now: datetime) -> StreamStatus | None:

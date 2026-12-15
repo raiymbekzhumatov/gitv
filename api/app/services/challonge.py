@@ -1,10 +1,11 @@
 """Tournament results from Challonge, the first source for who won a match and who finished where.
 
-Organizers run brackets on Challonge and link them from the tournament on the site. Challonge's own pages and
-its .json are behind a bot check, which is not to be got around; the public embed page (<bracket>/module,
-the one sites put in an iframe) carries the bracket as JSON in window._initialStoreState['TournamentStore'].
-Each tournament's bracket is fetched once, after it finished (fetch_challonge, run by sync for new
-tournaments), and kept in the challongebracket table.
+Organizers run brackets on Challonge and link them from the tournament on the site. Challonge's pages and their
+JSON are behind a bot check, which is not to be got around, so brackets come from its official API (v1, with the
+key in CHALLONGE_API_KEY; fetch_store). The answer is kept in the shape of the TournamentStore the public embed page
+(<bracket>/module) used to carry, the one the brackets stored before were read from, so old and new read the same
+(store_from_api). Each tournament's bracket is fetched once, after it finished (fetch_challonge, run by sync for new
+tournaments; the live poll reads running ones until their final has a winner), and kept in the challongebracket table.
 
 Challonge knows players by the name they signed up with, often their Discord name, so names are matched to
 the site's players by any nickname they played under or their Discord name (from the tournament's
@@ -25,6 +26,7 @@ from urllib.parse import urlsplit
 import httpx
 from sqlmodel import Session, select
 
+from ..config import settings
 from ..models import (
     ChallongeAlias,
     ChallongeBracket,
@@ -43,6 +45,10 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (GITV stats)"}
 FINISHED_STATES = ("complete", "awaiting_review")
 # Between two Challonge pages, so a batch of brackets doesn't come in a burst.
 PAUSE = 2.0
+# Challonge's official API (v1): a tournament with its participants and matches
+CHALLONGE_API = "https://api.challonge.com/v1/tournaments/{id}.json"
+# Two scores of a set: "3-1", "-1-2" (a negative score)
+SET_SCORE = re.compile(r"^\s*(-?\d+)\s*-\s*(-?\d+)\s*$")
 # Path prefixes for Challonge's translations: challonge.com/ru/<slug>.
 LOCALE = re.compile(r"^[a-z]{2}(-[a-z]{2})?$", re.IGNORECASE)
 
@@ -62,6 +68,124 @@ def module_url(url: str) -> str | None:
     if len(path) != 1:
         return None
     return f"https://{host}/{path[0]}/module"
+
+
+def api_id(url: str) -> str:
+    """The bracket's id in Challonge's API: challonge.com/ru/afc_fast_5 -> afc_fast_5; <community>.challonge.com/x ->
+    community-x. ValueError for a link that isn't a bracket."""
+    module = module_url(url)
+    if module is None:
+        raise ValueError(f"not a Challonge bracket link: {url}")
+    host, slug = re.match(r"https://([^/]+)/([^/]+)/module$", module).groups()
+    sub = host.removesuffix("challonge.com").rstrip(".")
+    return f"{sub}-{slug}" if sub else slug
+
+
+def _scores(csv: str | None) -> list[int]:
+    """A match's score from the API's scores_csv: "3-1" -> [3, 1]; several sets ("3-1,1-3,3-0") -> sets won."""
+    sets = [SET_SCORE.match(part) for part in (csv or "").split(",") if part.strip()]
+    sets = [(int(m.group(1)), int(m.group(2))) for m in sets if m]
+    if len(sets) == 1:
+        return list(sets[0])
+    if not sets:
+        return []
+    return [sum(a > b for a, b in sets), sum(b > a for a, b in sets)]
+
+
+def store_from_api(answer: dict) -> dict:
+    """Challonge's API answer for a tournament (with its participants and matches) in the shape of the embed page's
+    TournamentStore, which everything reading a bracket goes by: the tournament, the matches by round (the final
+    stage's), the third-place match apart, and a two-stage tournament's groups (named A, B, ... in Challonge's
+    order)."""
+    t = answer.get("tournament") or {}
+    names: dict[int, str] = {}
+    for item in t.get("participants") or []:
+        p = item.get("participant") or item
+        name = (p.get("display_name") or p.get("name") or p.get("username") or "").strip()
+        for pid in [p.get("id"), *(p.get("group_player_ids") or [])]:
+            if pid is not None and name:
+                names[pid] = name
+    raw = [item.get("match") or item for item in t.get("matches") or []]
+    identifiers = {m.get("id"): m.get("identifier") for m in raw}
+    single = t.get("tournament_type") == "single elimination"
+
+    def side(pid: int | None) -> dict | None:
+        return {"id": pid, "display_name": names[pid]} if pid in names else None
+
+    def convert(m: dict) -> dict:
+        return {
+            "id": m.get("id"),
+            "round": m.get("round") or 0,
+            "state": m.get("state"),
+            "identifier": m.get("identifier"),
+            "player1": side(m.get("player1_id")),
+            "player2": side(m.get("player2_id")),
+            "player1_prereq_identifier": identifiers.get(m.get("player1_prereq_match_id")),
+            "player2_prereq_identifier": identifiers.get(m.get("player2_prereq_match_id")),
+            "winner_id": m.get("winner_id"),
+            "loser_id": m.get("loser_id"),
+            "scores": _scores(m.get("scores_csv")),
+            "underway_at": m.get("underway_at"),
+            "forfeited": bool(m.get("forfeited")),
+        }
+
+    def by_round(ms: list[dict]) -> dict[str, list[dict]]:
+        out: dict[str, list[dict]] = {}
+        for m in sorted(ms, key=lambda m: (m.get("round") or 0, m.get("suggested_play_order") or 0, m.get("id") or 0)):
+            out.setdefault(str(m.get("round") or 0), []).append(convert(m))
+        return out
+
+    groups: dict[int, list[dict]] = defaultdict(list)
+    final, third = [], None
+    for m in raw:
+        if m.get("group_id") is not None:
+            groups[m["group_id"]].append(m)
+        elif single and m.get("player1_is_prereq_match_loser") and m.get("player2_is_prereq_match_loser"):
+            third = m  # in single elimination only the third-place match takes both semifinals' losers
+        else:
+            final.append(m)
+    return {
+        "tournament": {
+            "id": t.get("id"),
+            "name": t.get("name"),
+            "url": t.get("url"),
+            "state": t.get("state"),
+            "tournament_type": t.get("tournament_type"),
+            "started_at": t.get("started_at"),
+            "completed_at": t.get("completed_at"),
+        },
+        "matches_by_round": by_round(final),
+        "third_place_match": convert(third) if third else None,
+        "groups": [
+            {"name": chr(ord("A") + n) if n < 26 else str(n + 1), "matches_by_round": by_round(groups[gid])}
+            for n, gid in enumerate(sorted(groups))
+        ],
+        "source": "api",
+    }
+
+
+def fetch_store(url: str, client: httpx.Client | None = None) -> dict:
+    """A Challonge bracket by its link, from Challonge's API (store_from_api). ValueError without the API key, for a
+    link that isn't a bracket, or when Challonge doesn't give it (the message never carries the key)."""
+    key = settings.challonge_api_key
+    if not key:
+        raise ValueError("CHALLONGE_API_KEY is not set")
+    own = client is None
+    client = client or httpx.Client(timeout=30)
+    try:
+        r = client.get(
+            CHALLONGE_API.format(id=api_id(url)),
+            params={"api_key": key, "include_participants": 1, "include_matches": 1},
+            headers={"Accept": "application/json", "User-Agent": "GITV stats"},
+        )
+        if r.status_code != 200:
+            raise ValueError(f"Challonge API answered {r.status_code}")
+        return store_from_api(r.json())
+    except httpx.HTTPError as e:
+        raise ValueError(f"Challonge API unreachable: {type(e).__name__}") from None
+    finally:
+        if own:
+            client.close()
 
 
 def challonge_link(links: list[dict] | None) -> str | None:
@@ -466,15 +590,15 @@ def fetch_challonge(session: Session, refetch: bool = False, running: set[str] |
     # Challonge-only tournaments have no participants list on the site.
     only = set(session.exec(select(ChallongeTournament.tournament_id)))
     result = FetchResult()
+    if wanted and not settings.challonge_api_key:
+        result.errors.append("Challonge: CHALLONGE_API_KEY is not set, brackets aren't fetched")
+        return result
     with httpx.Client(timeout=30, headers=HEADERS, follow_redirects=True) as client:
         for n, info in enumerate(wanted):
             if n:
                 time.sleep(PAUSE)
-            url = module_url(info.challonge_url)
             try:
-                r = client.get(url)
-                r.raise_for_status()
-                store = parse_store(r.text)
+                store = fetch_store(info.challonge_url, client)
                 participants = []
                 if info.tournament_id not in only and not (running is not None and info.tournament_id in have_players):
                     response = client.get(f"{API}/drafts/players", params={"tournament": info.tournament_id})
