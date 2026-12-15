@@ -12,7 +12,7 @@ export function Brand({ home = false }: { home?: boolean }) {
     <header className="gitv-brand">
       <Link to="/">
         <span className="gitv-mark-wrap">
-          <img src="/Logo-116.jpg" alt="" className="gitv-mark" width={58} height={58} />
+          <img src="/Logo-174.jpg" alt="" className="gitv-mark" width={58} height={58} />
           <SantaHat />
         </span>
         {home ? (

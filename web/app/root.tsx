@@ -74,9 +74,9 @@ function siteData(origin: string) {
 }
 
 export const links: Route.LinksFunction = () => [
-  // Tab icon: small copies of public/Logo.jpeg (the full image is ~750 KB).
-  { rel: "icon", type: "image/png", sizes: "64x64", href: "/favicon.png" },
-  { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png" },
+  // Tab icon: small copies of public/Logo.png (the full image is ~6 MB); ?v= makes browsers drop the old cached icon.
+  { rel: "icon", type: "image/png", sizes: "64x64", href: "/favicon.png?v=2" },
+  { rel: "apple-touch-icon", sizes: "180x180", href: "/apple-touch-icon.png?v=2" },
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
   { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
   {
