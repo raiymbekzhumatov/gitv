@@ -10,9 +10,21 @@ from sqlmodel import func, select
 
 from ..database import MAX_ROW_ID, SessionDep
 from ..dependencies import get_current_result_editor
-from ..models import IgnoredTournament, LiveMatch, LiveMatchResult, Match, MatchDraft, MatchWinner, Tournament, User
+from ..models import (
+    CancelledMatch,
+    IgnoredTournament,
+    LiveMatch,
+    LiveMatchResult,
+    Match,
+    MatchDraft,
+    MatchPlayer,
+    MatchWinner,
+    Tournament,
+    User,
+)
 from ..rate_limit import rate_limit
 from ..schemas.matches import (
+    CancelledMatchOut,
     Character,  # noqa: F401 -- other routers import it from here
     CharacterArt,
     GameResultIn,
@@ -242,6 +254,15 @@ def list_match_tournaments(session: SessionDep):
     return [TournamentItem(id=i, title=t, matches=n, last_match=last) for i, t, n, last in rows]
 
 
+@router.get("/cancelled", response_model=list[CancelledMatchOut])
+def list_cancelled_matches(session: SessionDep, tournament: str):
+    """The tournament's matches cancelled by hand as never played, last first, for its editors to bring back."""
+    return [
+        CancelledMatchOut(id=r.match_id, name=r.name, cancelled_by=r.set_by, cancelled_at=r.created_at)
+        for r in voided.cancelled_matches(session, tournament)
+    ]
+
+
 @router.get("/{match_id}", response_model=MatchDetail)
 def read_match(match_id: str, session: SessionDep):
     m = session.get(Match, match_id)
@@ -384,6 +405,49 @@ def restore_game(
     if not voided.restore_game(session, draft_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This game wasn't annulled.")
     return fresh_detail(session, m)
+
+
+# Whole matches cancelled as never played (services/voided.py)
+
+
+def check_runs(session: SessionDep, editor: User, tournament_id: str) -> None:
+    if not can_run_tournament(session, editor, tournament_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="You can only fill in results of your own tournaments."
+        )
+
+
+@router.put("/{match_id}/cancelled", status_code=status.HTTP_204_NO_CONTENT)
+def cancel_match(match_id: str, session: SessionDep, editor: Annotated[User, Depends(get_current_result_editor)]):
+    """Cancels a whole match as never played: one stored with its games, a Challonge-only bracket match or one
+    resolved by hand. It leaves the match lists and counts for nothing in the statistics and Elo, until taken back."""
+    m = session.get(Match, match_id)
+    if m is not None:
+        check_runs(session, editor, m.tournament_id)
+        first = session.exec(
+            select(MatchDraft.id).where(MatchDraft.match_id == m.id).order_by(MatchDraft.game_no)
+        ).first()
+        names = session.exec(
+            select(MatchPlayer.full_name).where(MatchPlayer.draft_id == first).order_by(MatchPlayer.slot)
+        ).all()
+        tournament_id = m.tournament_id
+    else:
+        cm = snapshot(session).challonge_matches.get(match_id)
+        if cm is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such match.")
+        check_runs(session, editor, cm.tournament_id)
+        names, tournament_id = list(cm.names.values()), cm.tournament_id
+    voided.cancel_match(session, match_id, tournament_id, " – ".join(names) or match_id, editor.nickname)
+
+
+@router.delete("/{match_id}/cancelled", status_code=status.HTTP_204_NO_CONTENT)
+def restore_match(match_id: str, session: SessionDep, editor: Annotated[User, Depends(get_current_result_editor)]):
+    """Takes the cancellation back: the match is listed and counts again."""
+    row = session.get(CancelledMatch, match_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This match wasn't cancelled.")
+    check_runs(session, editor, row.tournament_id)
+    voided.restore_match(session, match_id)
 
 
 @router.put("/{match_id}/winner", response_model=MatchDetail)

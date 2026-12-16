@@ -42,7 +42,10 @@ export type MatchDetail = {
   removed_player?: boolean;
   // Its games cancelled by hand as never played: off the page and out of everything, listed for editors to bring back
   cancelled_games?: CancelledGame[];
+  // Who cancelled the whole match as never played: it counts for nothing and isn't listed
+  cancelled_by?: string | null;
 };
+export type CancelledMatch = { id: string; name: string; cancelled_by: string; cancelled_at: string };
 export type CancelledGame = { id: string; game_no: number; cancelled_by: string };
 
 export function fetchMatch(id: string, signal?: AbortSignal) {
@@ -167,6 +170,20 @@ export function annulGame(matchId: string, gameId: string) {
 // hand, until taken back with restoreGame.
 export function cancelGame(matchId: string, gameId: string) {
   return authRequest<MatchDetail>("PUT", `/matches/${encodeURIComponent(matchId)}/games/${encodeURIComponent(gameId)}/cancelled`);
+}
+
+// Cancels a whole match as never played (one with games, a Challonge-only or a hand-resolved one): it leaves the
+// lists and counts for nothing, until taken back; its tournament's page lists it for that.
+export function cancelMatch(matchId: string) {
+  return authRequest<null>("PUT", `/matches/${encodeURIComponent(matchId)}/cancelled`);
+}
+
+export function restoreMatch(matchId: string) {
+  return authRequest<null>("DELETE", `/matches/${encodeURIComponent(matchId)}/cancelled`);
+}
+
+export function fetchCancelledMatches(tournamentId: string, signal?: AbortSignal) {
+  return getJson<CancelledMatch[]>(`/api/v1/matches/cancelled?tournament=${encodeURIComponent(tournamentId)}`, { signal });
 }
 
 export function restoreGame(matchId: string, gameId: string) {

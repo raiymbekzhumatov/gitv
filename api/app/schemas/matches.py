@@ -78,6 +78,15 @@ class CancelledGame(BaseModel):
     cancelled_by: str
 
 
+class CancelledMatchOut(BaseModel):
+    """A whole match cancelled by hand as never played (services/voided.py), for its tournament's editors."""
+
+    id: str
+    name: str
+    cancelled_by: str
+    cancelled_at: datetime
+
+
 class Organizer(BaseModel):
     id: str
     name: str
@@ -123,6 +132,8 @@ class MatchDetail(BaseModel):
     abyss_phase: int | None = None
     # One of its players was removed from the tournament (services/voided.py): the match counts for nothing
     removed_player: bool = False
+    # Who cancelled the whole match as never played (services/voided.py): it counts for nothing and isn't listed
+    cancelled_by: str | None = None
     # Its games cancelled by hand as never played (services/voided.py), not among games
     cancelled_games: list[CancelledGame] = []
 

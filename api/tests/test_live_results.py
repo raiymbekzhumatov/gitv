@@ -82,6 +82,44 @@ def test_an_upcoming_match_resolved_by_hand(world, session):
     assert mid not in importlib.import_module("app.services.stats").snapshot(session).outcomes
 
 
+def test_a_match_resolved_by_hand_is_cancelled_as_never_played(world, session):
+    """The match page's "Cancel match": a winner set by hand becomes "won't be played", even once the tournament site
+    no longer lists the match, and the match is gone."""
+    from app.models import LiveMatch
+
+    client = TestClient(app)
+    tid = world.tournament("HotH: Abyss Weekend 92")
+    world.win(tid, "A", "B")
+    upcoming(world, tid, "l4", "A", "C")
+    act_as(session, Role.event_organizer)
+    client.put("/api/v1/matches/live-matches/l4/result", json={"side": 1})
+    mid = hand_match_id("l4")
+    assert client.get(f"/api/v1/matches/{mid}").status_code == 200
+    session.delete(session.get(LiveMatch, "l4"))
+    session.commit()
+    assert client.put("/api/v1/matches/live-matches/l4/result", json={"side": None}).status_code == 204
+    assert client.get(f"/api/v1/matches/{mid}").status_code == 404
+    assert mid not in importlib.import_module("app.services.stats").snapshot(session).outcomes
+
+
+def test_a_match_resolved_by_hand_is_cancelled_whole_and_brought_back(world, session):
+    client = TestClient(app)
+    tid = world.tournament("HotH: Abyss Weekend 91")
+    world.win(tid, "A", "B")
+    upcoming(world, tid, "l5", "A", "C")
+    act_as(session, Role.event_organizer)
+    client.put("/api/v1/matches/live-matches/l5/result", json={"side": 1})
+    mid = hand_match_id("l5")
+    stats = importlib.import_module("app.services.stats")
+    assert mid in stats.snapshot(session).outcomes
+    assert client.put(f"/api/v1/matches/{mid}/cancelled").status_code == 204
+    assert mid not in stats.snapshot(session, fresh=True).outcomes
+    assert client.get(f"/api/v1/matches/{mid}").status_code == 404
+    assert [c["id"] for c in client.get("/api/v1/matches/cancelled", params={"tournament": tid}).json()] == [mid]
+    assert client.delete(f"/api/v1/matches/{mid}/cancelled").status_code == 204
+    assert mid in stats.snapshot(session, fresh=True).outcomes
+
+
 def test_a_hand_result_yields_to_the_match_played_anyway(world, session):
     client = TestClient(app)
     tid = world.tournament("HotH: Abyss Weekend 94")

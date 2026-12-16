@@ -5,7 +5,7 @@ import { Brand } from "../components/Brand";
 import { OrganizerName } from "../match/OrganizerName";
 import { MatchRow } from "../match/MatchesPage";
 import { ApiError } from "../api";
-import { fetchLiveMatches, fetchLiveTournaments, fetchMatchesByTournament, type LiveMatch, type LiveTournament, type MatchSummary } from "../match/api";
+import { fetchCancelledMatches, fetchLiveMatches, fetchLiveTournaments, fetchMatchesByTournament, restoreMatch, type CancelledMatch, type LiveMatch, type LiveTournament, type MatchSummary } from "../match/api";
 import { LiveMatchRow } from "../match/LiveMatches";
 import { useLang } from "../i18n";
 import { fetchTournament, finishTournament, removePlayer, reopenTournament, restorePlayer, type TournamentLink, type BracketRound, type BracketSide, type PoolCharacter, type PoolPlayer, type TableRow, type TournamentDetail } from "./api";
@@ -188,7 +188,43 @@ function Bracket({ rounds, unmatched, challonge }: { rounds: BracketRound[]; unm
   );
 }
 
-function Matches({ tournamentId }: { tournamentId: string }) {
+// Its matches cancelled as never played, for its editors to bring back.
+function CancelledMatches({ tournamentId }: { tournamentId: string }) {
+  const { t } = useLang();
+  const [items, setItems] = useState<CancelledMatch[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const load = (signal?: AbortSignal) => fetchCancelledMatches(tournamentId, signal).then(setItems).catch(() => {});
+  useEffect(() => {
+    const controller = new AbortController();
+    load(controller.signal);
+    return () => controller.abort();
+  }, [tournamentId]);
+  if (!items.length) return null;
+  const restore = (id: string) => {
+    setSaving(true);
+    setError("");
+    restoreMatch(id).then(() => load())
+      .catch((err) => setError(err instanceof Error ? err.message : t("Couldn't save.", "Не удалось сохранить.")))
+      .finally(() => setSaving(false));
+  };
+  return (
+    <div className="tourney-removed">
+      <span className="player-label">{t("Cancelled as never played (not counted; only organizers see this):", "Отменены как несыгранные (не учитываются; видно только организаторам):")}</span>
+      {items.map((m) => (
+        <span className="tourney-removed-item" key={m.id}>
+          <Link className="player-match-link" to={`/match/${m.id}`}>{m.name}</Link>
+          <span className="player-note"> ({m.cancelled_by})</span>
+          <button type="button" className="match-input" disabled={saving} onClick={() => restore(m.id)}>{t("Bring back", "Вернуть")}</button>
+        </span>
+      ))}
+      {error && <p className="match-result-error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function Matches({ tournamentId, organizerId }: { tournamentId: string; organizerId?: string | null }) {
+  const editor = runsTournamentsOf(useAuth().user, organizerId);
   const { t } = useLang();
   const [groups, setGroups] = useState<{ title: string; items: MatchSummary[] }[] | null>(null);
   const [error, setError] = useState("");
@@ -212,6 +248,7 @@ function Matches({ tournamentId }: { tournamentId: string }) {
               </Fragment>
             ))
           : (groups[0]?.items ?? []).map((m) => <MatchRow match={m} key={m.id} />)}
+      {editor && <CancelledMatches tournamentId={tournamentId} />}
     </Box>
   );
 }
@@ -612,7 +649,7 @@ export function TournamentPage({ tournamentId, initial }: { tournamentId: string
                 </div>
 
                 {tab === "bracket" && tournament.bracket ? <Bracket rounds={tournament.bracket} unmatched={tournament.unmatched} challonge={!!tournament.challonge_url} />
-                  : tab === "matches" ? <Matches tournamentId={tournament.id} />
+                  : tab === "matches" ? <Matches tournamentId={tournament.id} organizerId={tournament.organizer?.id} />
                   : tab === "stats" ? <Stats tournament={tournament} />
                   : <Standings tournament={tournament} onChanged={() => fetchTournament(tournament.id).then(setTournament).catch(() => {})} />}
                 <p className="player-note tourney-note">{tournament.challonge_only

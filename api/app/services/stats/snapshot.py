@@ -29,6 +29,7 @@ from sqlmodel import Session, func, select
 from ...models import (
     Agent,
     AnnulledGame,
+    CancelledMatch,
     ChallongeAlias,
     ChallongeBracket,
     ChallongeTournament,
@@ -68,7 +69,7 @@ from ..match_checks import (
 )
 from ..player_names import display_names, merges, name_overrides, player_key
 from ..site_settings import is_major
-from ..voided import annulled_drafts, removed_players
+from ..voided import annulled_drafts, cancelled_match_ids, removed_players
 
 log = logging.getLogger(__name__)
 
@@ -215,6 +216,7 @@ def data_key(session: Session) -> tuple:
         tuple(sorted(session.exec(select(TechnicalDefeat.draft_id, TechnicalDefeat.slot)).all())),
         # Games annulled and players removed from a tournament by hand (services/voided.py)
         tuple(sorted(session.exec(select(AnnulledGame.draft_id)).all())),
+        tuple(sorted(session.exec(select(CancelledMatch.match_id)).all())),
         tuple(sorted(session.exec(select(RemovedPlayer.tournament_id, RemovedPlayer.player_id)).all())),
         tuple(sorted(session.exec(select(OffsitePlayer.id, OffsitePlayer.name)).all())),
         # Tournament titles (a rename), and characters' names (import-catalog, the Travelers' element names): both
@@ -540,6 +542,9 @@ def build(session: Session, key: tuple, only: set[str] | None = None) -> Snapsho
     merged = merges(session)
     # Voided by hand (services/voided.py): annulled games, and the matches of players removed from a tournament
     annulled = annulled_drafts(session)
+    # A match cancelled whole: its stored games as annulled ones, its bracket or hand-resolved match left out
+    cancelled = cancelled_match_ids(session)
+    annulled |= {d.id: "" for d in drafts.values() if d.match_id in cancelled}
     removed = removed_players(session)
     # A match whose every game was annulled still covers its bracket match (add_challonge_only): its players
     annulled_sides: dict[str, set[str]] = defaultdict(set)
@@ -679,6 +684,9 @@ def build(session: Session, key: tuple, only: set[str] | None = None) -> Snapsho
     )
     challonge_matches.update(add_hand_results(session, data, match_games, matches, challonge_matches, merged, only))
     drop_removed(data, match_games, challonge_matches, removed)
+    for mid in cancelled & challonge_matches.keys():
+        del challonge_matches[mid]
+        match_games.pop(mid, None)
     pairs = {}
     for match_id, rows in match_games.items():
         sides = list(dict.fromkeys(g.side for g in rows))

@@ -570,6 +570,19 @@ class AnnulledGame(SQLModel, table=True):
     cancelled: bool = False
 
 
+class CancelledMatch(SQLModel, table=True):
+    """A whole match cancelled by hand as never played (services/voided.py) by an event organizer or admin: a match
+    stored with its games (each counts as annulled), a bracket match of a Challonge-only tournament or one resolved by
+    hand ("ch-..." ids, not in match). Left out of the match lists, the statistics and Elo; listed on its tournament's
+    page for its editors to bring back. Kept apart from imported tables so re-importing never undoes it."""
+
+    match_id: str = Field(primary_key=True)
+    tournament_id: str = Field(index=True)
+    name: str  # "A – B" when cancelled, to list it
+    set_by: str
+    created_at: datetime
+
+
 class RemovedPlayer(SQLModel, table=True):
     """A player removed from a tournament by hand on its page (services/voided.py) by an event organizer or admin:
     their matches in it count for nothing, for them and their opponents alike (as if every game were annulled), and

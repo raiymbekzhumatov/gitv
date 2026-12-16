@@ -144,6 +144,31 @@ def test_a_cancelled_game_comes_back_like_an_annulled_one(session, client, world
     assert len(fresh(session).players["uB"].games) == 2
 
 
+# Whole matches cancelled as never played
+
+
+def test_a_cancelled_match_leaves_the_lists_and_counts_for_nothing(session, client, world):
+    sign_in(Role.writer)
+    assert client.put("/api/v1/matches/m1/cancelled").status_code == 403
+    sign_in(Role.event_organizer)
+    assert client.put("/api/v1/matches/nope/cancelled").status_code == 404
+    assert client.put("/api/v1/matches/m1/cancelled").status_code == 204
+    listed = [m["id"] for m in client.get("/api/v1/matches", params={"q": ""}).json()["items"]]
+    assert "m1" not in listed and "m2" in listed
+    page = client.get("/api/v1/matches/m1").json()
+    assert page["cancelled_by"] == "orga" and page["winner"] is None
+    assert all(g["annulled_by"] is None for g in page["games"])  # the match is, not each game
+    cancelled = client.get("/api/v1/matches/cancelled", params={"tournament": "t"}).json()
+    assert [(c["id"], c["name"]) for c in cancelled] == [("m1", "A – B")]
+    snap = fresh(session)
+    assert "m1" not in snap.outcomes and "uB" not in snap.players
+
+    assert client.delete("/api/v1/matches/m1/cancelled").status_code == 204
+    assert client.delete("/api/v1/matches/m1/cancelled").status_code == 404
+    assert client.get("/api/v1/matches/m1").json()["cancelled_by"] is None
+    assert fresh(session).outcomes["m1"].winner == "uA"
+
+
 # Players removed from a tournament
 
 

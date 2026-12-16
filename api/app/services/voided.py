@@ -9,6 +9,11 @@ table, and their Challonge-only matches there go as well. Both are undone by rem
 A cancelled game (AnnulledGame.cancelled) is one that was never played: a stray or test draft, a game entered by
 mistake. It counts for nothing like an annulled one, whatever was entered for it by hand (its times and technical
 defeat stay stored, to come back with it), and the match page leaves it out, listing it only for its editors.
+
+A cancelled match (models.CancelledMatch) is a whole match never played: one stored with its games counts as if each
+were annulled (so it still stands for its bracket match, which doesn't come back as a Challonge-only one), a
+Challonge-only or hand-resolved one ("ch-...") is left out of the statistics; either leaves the match lists, and its
+tournament's page lists it for its editors to bring back.
 """
 
 from collections import defaultdict
@@ -16,7 +21,7 @@ from datetime import UTC, datetime
 
 from sqlmodel import Session, select
 
-from ..models import AnnulledGame, MatchDraft, MatchPlayer, RemovedPlayer
+from ..models import AnnulledGame, CancelledMatch, MatchDraft, MatchPlayer, RemovedPlayer
 from .player_names import player_key
 
 
@@ -92,3 +97,33 @@ def restore_player(session: Session, tournament_id: str, player_id: str) -> bool
     session.delete(row)
     session.commit()
     return True
+
+
+def cancelled_matches(session: Session, tournament_id: str | None = None) -> list[CancelledMatch]:
+    query = select(CancelledMatch).order_by(CancelledMatch.created_at.desc())
+    if tournament_id is not None:
+        query = query.where(CancelledMatch.tournament_id == tournament_id)
+    return list(session.exec(query))
+
+
+def cancelled_match_ids(session: Session) -> set[str]:
+    return set(session.exec(select(CancelledMatch.match_id)))
+
+
+def cancel_match(session: Session, match_id: str, tournament_id: str, name: str, nickname: str) -> None:
+    row = session.get(CancelledMatch, match_id) or CancelledMatch(
+        match_id=match_id, tournament_id=tournament_id, name=name, set_by=nickname, created_at=datetime.now(UTC)
+    )
+    row.set_by, row.created_at = nickname, datetime.now(UTC)
+    session.add(row)
+    session.commit()
+
+
+def restore_match(session: Session, match_id: str) -> CancelledMatch | None:
+    """Takes the cancellation back; returns the row it was, or None when the match wasn't cancelled."""
+    row = session.get(CancelledMatch, match_id)
+    if row is None:
+        return None
+    session.delete(row)
+    session.commit()
+    return row

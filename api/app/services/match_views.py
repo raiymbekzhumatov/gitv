@@ -12,6 +12,7 @@ from sqlmodel import Session, func, or_, select
 
 from ..models import (
     Agent,
+    CancelledMatch,
     DraftAction,
     DraftLink,
     DraftState,
@@ -103,7 +104,9 @@ LAST_GAME = func.max(func.coalesce(DraftState.finished_at, DraftState.started_at
 
 
 def filtered(query, q: str, tournament: str | list[str] | None):
-    """tournament: one, or a stage's qualifier groups (see stage_tournaments)."""
+    """tournament: one, or a stage's qualifier groups (see stage_tournaments). Matches cancelled as never played
+    (services/voided.py) are left out."""
+    query = query.where(Match.id.not_in(select(CancelledMatch.match_id)))
     if isinstance(tournament, list):
         query = query.where(Match.tournament_id.in_(tournament))
     elif tournament:
@@ -528,9 +531,12 @@ def match_detail(session: Session, m: Match, snap: Snapshot | None = None) -> Ma
     given = {r.draft_id: r for r in session.exec(select(TechnicalDefeat).where(TechnicalDefeat.match_id == m.id))}
     defeats = {draft_id: r.slot for draft_id, r in given.items()}
     annulled = annulled_drafts(session, [m.id])
+    # Cancelled whole as never played: every game counts for nothing (services/voided.py)
+    whole = session.get(CancelledMatch, m.id)
+    voided = set(annulled) | ({d.id for d in drafts} if whole else set())
     removed = has_removed(players, merged, removed_players(session, [m.tournament_id]).get(m.tournament_id, set()))
     scored = score_match(
-        m, drafts, players, rooms, merged, snap or snapshot(session), by_hand, defeats, annulled, removed
+        m, drafts, players, rooms, merged, snap or snapshot(session), by_hand, defeats, voided, removed
     )
     sides = scored.sides(names, merged)
 
@@ -616,6 +622,7 @@ def match_detail(session: Session, m: Match, snap: Snapshot | None = None) -> Ma
         games=games,
         abyss_phase=phase_on(session, m.created_at.date()),
         removed_player=removed,
+        cancelled_by=whole.set_by if whole else None,
         cancelled_games=[
             CancelledGame(id=d.id, game_no=d.game_no, cancelled_by=cancelled[d.id]) for d in every if d.id in cancelled
         ],

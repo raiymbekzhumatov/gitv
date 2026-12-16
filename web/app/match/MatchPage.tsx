@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Navbar } from "../components/Navbar";
 import { Brand } from "../components/Brand";
 import { OrganizerName } from "./OrganizerName";
 import { PhaseBody, usePhase } from "../abyss/AbyssView";
 import {
-  annulGame, cancelGame, clearGameResult, clearMatchWinner, clearTechnicalDefeat, fetchMatch, fillGameResult, refetchMatch, restoreGame, setMatchWinner, setTechnicalDefeat,
+  annulGame, cancelGame, clearGameResult, clearMatchWinner, clearTechnicalDefeat, fetchMatch, fillGameResult, refetchMatch, cancelMatch, restoreMatch, restoreGame, setMatchWinner, setTechnicalDefeat,
   type Character, type DraftMove, type Game, type GamePlayer, type MatchDetail, type Result,
 } from "./api";
 import { useAuth } from "../auth/useCurrentUser";
@@ -491,6 +491,40 @@ function WinnerControl({ match, onSaved }: { match: MatchDetail; onSaved: (m: Ma
   );
 }
 
+// A match given a winner by hand on the upcoming list: "ch-hand-<live id>", no games.
+const HAND_PREFIX = "ch-hand-";
+
+// Cancels the whole match as never played (asks first), or takes it back. A match with games stays reachable here,
+// marked; a Challonge-only or hand-resolved one is gone, so the page goes to its tournament, which lists it.
+function CancelMatchControl({ match, onSaved }: { match: MatchDetail; onSaved: (m: MatchDetail) => void }) {
+  const { t } = useLang();
+  const navigate = useNavigate();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const cancelled = Boolean(match.cancelled_by);
+  const run = () => {
+    if (!cancelled && !window.confirm(t(
+      "Cancel the whole match as never played? It will leave the match lists and won't count in the tournament, player stats or Elo. It can be brought back from the tournament's Matches tab.",
+      "Отменить весь матч как несыгранный? Он пропадёт из списков матчей и не будет учитываться ни в турнире, ни в статистике игроков, ни в Elo. Вернуть его можно во вкладке «Матчи» турнира."))) return;
+    setSaving(true);
+    setError("");
+    (cancelled ? restoreMatch : cancelMatch)(match.id)
+      .then(() => (match.challonge_only && !cancelled
+        ? navigate(`/tournament/${encodeURIComponent(match.tournament_id)}?tab=matches`)
+        : fetchMatch(match.id).then(onSaved)))
+      .catch((err) => setError(err instanceof Error ? err.message : t("Couldn't save.", "Не удалось сохранить.")))
+      .finally(() => setSaving(false));
+  };
+  return (
+    <div className="match-winner-control">
+      <button type="button" className="match-input" disabled={saving} onClick={run}>
+        {cancelled ? t("Bring the match back", "Вернуть матч") : t("Cancel match", "Отменить матч")}
+      </button>
+      {error && <span className="match-result-error" role="alert">{error}</span>}
+    </div>
+  );
+}
+
 function MatchHeader({ match, editor, onSaved }: { match: MatchDetail; editor: boolean; onSaved: (m: MatchDetail) => void }) {
   const [a, b] = match.sides;
   const { t, date, count } = useLang();
@@ -538,8 +572,16 @@ function MatchHeader({ match, editor, onSaved }: { match: MatchDetail; editor: b
         </p>
       )}
       {editor && <WinnerControl match={match} onSaved={onSaved} />}
+      {match.cancelled_by && (
+        <p className="match-notice">{t(`This match was cancelled as never played (${match.cancelled_by}): it isn't listed and counts for nothing.`,
+          `Матч отменён как несыгранный (${match.cancelled_by}): его нет в списках, и он нигде не учитывается.`)}</p>
+      )}
+      {editor && <CancelMatchControl match={match} onSaved={onSaved} />}
       {match.challonge_only && (
-        <p className="player-note">{match.challonge_url
+        <p className="player-note">{match.id.startsWith(HAND_PREFIX)
+          ? t("The winner was set by hand: the match wasn't played on the draft site, there are no games, times or drafts.",
+            "Победитель задан вручную: матч не игрался на сайте драфтов, игр, времени и драфтов нет.")
+          : match.challonge_url
           ? t("This tournament was played only on Challonge: the result is from its bracket, there are no games, times or drafts.",
             "Этот турнир проходил только на Challonge: результат взят из сетки, игр, времени и драфтов нет.")
           : t("This tournament was played before the site: the result is from its published bracket, there are no games, times or drafts.",
