@@ -69,7 +69,9 @@ def test_drafts_stay_hidden_until_published(boss, guest):
     assert guest.get("/api/v1/top-players").json() == []
     mine = boss.get("/api/v1/top-players/2026").json()
     assert mine["editable"] and len(mine["entries"]) == 15
-    assert mine["entries"][0]["stats"] == [{"value": "10", "label": "titles"}]  # an empty figure is dropped
+    assert mine["entries"][0]["stats"] == [
+        {"value": "10", "label": "titles", "label_en": ""}
+    ]  # an empty figure is dropped
 
     boss.post("/api/v1/top-players/2026/publish", json={"places": [15]})
     later = (datetime.now(UTC) + timedelta(days=1)).isoformat()
@@ -150,3 +152,21 @@ def test_a_time_with_an_offset_is_kept_as_the_same_moment(boss):
     rows = boss.post("/api/v1/top-players/2026/schedule", json={"start": "2026-12-20T18:00:00+03:00"}).json()["entries"]
     at = next(datetime.fromisoformat(e["publish_at"]) for e in rows if e["place"] == 15)
     assert at == datetime(2026, 12, 20, 15, 0, tzinfo=UTC)
+
+
+def test_texts_in_english_are_kept_beside_the_russian(boss):
+    boss.put("/api/v1/top-players/2026", json={"title": "Топ-15", "title_en": "Top 15", "intro_en": "Why", "size": 15})
+    english = {
+        **entry("x"),
+        "verdict_en": "A year",
+        "body_en": "In English.",
+        "stats": [{"value": "10", "label": "титулов", "label_en": "titles"}],
+    }
+    rows = boss.put("/api/v1/top-players/2026/places/15", json=english).json()
+    assert rows["title_en"] == "Top 15" and rows["intro_en"] == "Why"
+    place = rows["entries"][0]
+    assert place["verdict_en"] == "A year" and place["body_en"] == "In English."
+    assert place["stats"] == [{"value": "10", "label": "титулов", "label_en": "titles"}]
+    boss.post("/api/v1/top-players/2026/publish", json={"places": [15]})
+    card = boss.get("/api/v1/top-players/latest").json()
+    assert card["title_en"] == "Top 15" and card["places"][0]["verdict_en"] == "A year"

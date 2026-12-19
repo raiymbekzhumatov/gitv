@@ -19,7 +19,7 @@ import { useLang } from "../i18n";
 import { Nick } from "../components/PlayerNick";
 import { HighLowIcon } from "../games/HighLowIcon";
 import type { HomeInitial } from "../routes/home";
-import { fetchLatest, medal, TOGETHER, untilText, type Latest } from "../top/api";
+import { fetchLatest, inLang as topText, medal, TOGETHER, untilText, type Latest } from "../top/api";
 import { TrophyIcon } from "../top/TrophyIcon";
 import { TopBadge } from "../top/TopBadge";
 
@@ -265,7 +265,7 @@ const TOP_ROWS = 6;
 function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
   const [top, setTop] = useState<Latest | null>(initial);
   const [now, setNow] = useState(() => Date.now());
-  const { t, locale } = useLang();
+  const { t, locale, lang } = useLang();
   useEffect(() => {
     const controller = new AbortController();
     const load = () => fetchLatest(controller.signal).then(setTop).catch(() => {});
@@ -302,7 +302,7 @@ function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
               {p.player_id ? <Link to={`/player/${p.player_id}`} className="gitv-row-link"><Nick id={p.player_id} name={p.player_name} /></Link> : <span>{p.player_name}</span>}
               {fresh(p.publish_at) && <span className="home-top-new">{t("new", "новое")}</span>}
             </span>
-            {i === 0 && p.verdict && <small className="gitv-champion-tournament">{p.verdict}</small>}
+            {i === 0 && p.verdict && <small className="gitv-champion-tournament">{topText(p.verdict, p.verdict_en, lang)}</small>}
           </span>
         </div>
       ))}

@@ -3,9 +3,9 @@ import { Link, useParams } from "react-router";
 import { Navbar } from "../components/Navbar";
 import { Brand } from "../components/Brand";
 import { useAuth } from "../auth/useCurrentUser";
-import { useLang } from "../i18n";
+import { useLang, type Lang } from "../i18n";
 import {
-  deleteEntry, EMPTY_ENTRY, listPlayers, publish, readList, saveEntry, saveList, schedule, TOGETHER, untilText, medal,
+  deleteEntry, EMPTY_ENTRY, listPlayers, publish, readList, saveEntry, saveList, schedule, TOGETHER, untilText, medal, inLang, TEXT_KEYS, type TextKey,
   type Entry, type EntryText, type ListText, type TopList,
 } from "./api";
 import { TrophyIcon } from "./TrophyIcon";
@@ -47,8 +47,13 @@ function useTicker(ms = 30_000) {
   useEffect(() => { const id = window.setInterval(() => setTick((n) => n + 1), ms); return () => window.clearInterval(id); }, [ms]);
 }
 
-function EntryView({ entry, editable, now, year }: { entry: Entry; editable: boolean; now: number; year: number }) {
-  const { t } = useLang();
+function EntryView({ entry, editable, now, year, onEdit }: { entry: Entry; editable: boolean; now: number; year: number; onEdit?: () => void }) {
+  const { t, lang } = useLang();
+  const tx = (key: TextKey) => inLang(entry[key], entry[`${key}_en`], lang);
+  // A box's title in English: its own, else none when its text is in English (the default English title then), else
+  // the Russian beside the Russian text
+  const title = (key: "up_title" | "down_title" | "note_title", text: "up_text" | "down_text" | "note") =>
+    lang === "en" ? entry[`${key}_en`] || (entry[`${text}_en`] ? "" : entry[key]) : tx(key);
   const when = useWhen();
   const at = entry.publish_at ? new Date(entry.publish_at).getTime() : null;
   const out = at != null && at <= now;
@@ -62,7 +67,7 @@ function EntryView({ entry, editable, now, year }: { entry: Entry; editable: boo
             {entry.player_id ? <Link to={`/player/${encodeURIComponent(entry.player_id)}`}>{entry.player_name}</Link> : entry.player_name}
             {fresh && <span className="top-new">{t("new", "новое")}</span>}
           </h2>
-          {entry.verdict && <div className="top-entry-verdict">{entry.verdict}</div>}
+          {tx("verdict") && <div className="top-entry-verdict">{tx("verdict")}</div>}
           <div className="top-entry-status">
             {out && <span className="top-entry-date">{t("Out", "Открыто")} {when(entry.publish_at!)}</span>}
             {editable && !out && (
@@ -70,33 +75,53 @@ function EntryView({ entry, editable, now, year }: { entry: Entry; editable: boo
                 {entry.publish_at ? `${t("Comes out", "Выйдет")} ${when(entry.publish_at)}` : t("Draft", "Черновик")}
               </span>
             )}
+            {editable && onEdit && <button type="button" className="top-link" onClick={onEdit}>{t("Edit", "Изменить")}</button>}
           </div>
         </div>
       </div>
       {entry.stats.length > 0 && (
         <div className="top-stats">
-          {entry.stats.map((s, i) => <div key={i}><b>{s.value}</b><span>{s.label}</span></div>)}
+          {entry.stats.map((s, i) => <div key={i}><b>{s.value}</b><span>{inLang(s.label, s.label_en, lang)}</span></div>)}
         </div>
       )}
-      <div className="top-entry-body"><Paragraphs text={entry.body} /></div>
-      {(entry.up_text || entry.down_text) && (
+      <div className="top-entry-body"><Paragraphs text={tx("body")} /></div>
+      {(tx("up_text") || tx("down_text")) && (
         <div className="top-why">
-          {entry.up_text && <div><b>{entry.up_title || t("Why not higher", "Почему не выше")}</b>{entry.up_text}</div>}
-          {entry.down_text && <div className="is-down"><b>{entry.down_title || t("Why not lower", "Почему не ниже")}</b>{entry.down_text}</div>}
+          {tx("up_text") && <div><b>{title("up_title", "up_text") || t("Why not higher", "Почему не выше")}</b>{tx("up_text")}</div>}
+          {tx("down_text") && <div className="is-down"><b>{title("down_title", "down_text") || t("Why not lower", "Почему не ниже")}</b>{tx("down_text")}</div>}
         </div>
       )}
-      {entry.note && <div className="top-note">{entry.note_title && <b>{entry.note_title} </b>}{entry.note}</div>}
+      {tx("note") && <div className="top-note">{title("note_title", "note") && <b>{title("note_title", "note")} </b>}{tx("note")}</div>}
     </article>
   );
 }
 
 // ——— The super admin's editor ———
 
+// Writing in both languages: the form shows one at a time, both are saved together
+function LangTabs({ tab, onTab }: { tab: Lang; onTab: (l: Lang) => void }) {
+  return (
+    <div className="top-tabs" role="tablist">
+      {(["ru", "en"] as const).map((l) => (
+        <button key={l} type="button" role="tab" aria-selected={tab === l} className={`top-tab${tab === l ? " is-on" : ""}`} onClick={() => onTab(l)}>
+          {l === "ru" ? "Русский" : "English"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ListForm({ list, year, onSaved }: { list: TopList | null; year: number; onSaved: (l: TopList) => void }) {
   const { t } = useLang();
-  const [form, setForm] = useState<ListText>({ title: list?.title ?? `Топ-15 игроков ${year} года`, lead: list?.lead ?? "", intro: list?.intro ?? "", outro: list?.outro ?? "", size: list?.size ?? 15 });
+  const [tab, setTab] = useState<Lang>("ru");
+  const [form, setForm] = useState<ListText>({
+    title: list?.title ?? `Топ-15 игроков ${year} года`, lead: list?.lead ?? "", intro: list?.intro ?? "", outro: list?.outro ?? "", size: list?.size ?? 15,
+    title_en: list?.title_en ?? `Top 15 players of ${year}`, lead_en: list?.lead_en ?? "", intro_en: list?.intro_en ?? "", outro_en: list?.outro_en ?? "",
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const k = (key: "title" | "lead" | "intro" | "outro") => (tab === "en" ? (`${key}_en` as const) : key);
+  const field = (key: "title" | "lead" | "intro" | "outro") => ({ value: form[k(key)], onChange: (e: { target: { value: string } }) => setForm({ ...form, [k(key)]: e.target.value }) });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setBusy(true); setError("");
@@ -104,12 +129,14 @@ function ListForm({ list, year, onSaved }: { list: TopList | null; year: number;
   };
   return (
     <form className="top-form" onSubmit={submit}>
-      <label>{t("Title", "Заголовок")}<input value={form.title} maxLength={120} required onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
-      <label>{t("Line under the title", "Подводка под заголовком")}<textarea rows={2} value={form.lead} maxLength={600} onChange={(e) => setForm({ ...form, lead: e.target.value })} /></label>
-      <label>{t("Introduction (a blank line starts a paragraph)", "Вступление (пустая строка — новый абзац)")}<textarea rows={6} value={form.intro} onChange={(e) => setForm({ ...form, intro: e.target.value })} /></label>
-      <label>{t("Ending, after the 1st place (optional)", "Заключение после 1-го места (необязательно)")}<textarea rows={3} value={form.outro} onChange={(e) => setForm({ ...form, outro: e.target.value })} /></label>
+      <LangTabs tab={tab} onTab={setTab} />
+      <label>{t("Title", "Заголовок")}<input maxLength={120} required={tab === "ru"} {...field("title")} /></label>
+      <label>{t("Line under the title", "Подводка под заголовком")}<textarea rows={2} maxLength={600} {...field("lead")} /></label>
+      <label>{t("Introduction (a blank line starts a paragraph)", "Вступление (пустая строка — новый абзац)")}<textarea rows={6} {...field("intro")} /></label>
+      <label>{t("Ending, after the 1st place (optional)", "Заключение после 1-го места (необязательно)")}<textarea rows={3} {...field("outro")} /></label>
+      {tab === "en" && <small className="top-hint">{t("An empty field shows the Russian on the English site.", "Пустое поле: на английской версии сайта покажется русский текст.")}</small>}
       <label className="top-narrow">{t("Places", "Мест")}<input type="number" min={TOGETHER} max={50} value={form.size} onChange={(e) => setForm({ ...form, size: Number(e.target.value) })} /></label>
-      <div className="top-actions"><button className="top-btn" disabled={busy}>{list ? t("Save", "Сохранить") : t("Create the list", "Создать рейтинг")}</button>{error && <span className="top-error">{error}</span>}</div>
+      <div className="top-actions"><button className="top-btn" disabled={busy}>{list ? t("Save both languages", "Сохранить оба языка") : t("Create the list", "Создать рейтинг")}</button>{error && <span className="top-error">{error}</span>}</div>
     </form>
   );
 }
@@ -118,12 +145,16 @@ function EntryForm({ year, place, initial, players, onSaved, onClose }: {
   year: number; place: number; initial: EntryText; players: Map<string, string>; onSaved: (l: TopList) => void; onClose: () => void;
 }) {
   const { t } = useLang();
-  const [form, setForm] = useState<EntryText>(initial);
+  const [tab, setTab] = useState<Lang>("ru");
+  const [form, setForm] = useState<EntryText>({ ...EMPTY_ENTRY, ...initial });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (patch: Partial<EntryText>) => setForm((f) => ({ ...f, ...patch }));
-  const stats = [0, 1, 2, 3].map((i) => form.stats[i] ?? { value: "", label: "" });
-  const setStat = (i: number, key: "value" | "label", v: string) => set({ stats: stats.map((s, k) => (k === i ? { ...s, [key]: v } : s)) });
+  const k = (key: TextKey) => (tab === "en" ? (`${key}_en` as const) : key);
+  const field = (key: TextKey) => ({ value: form[k(key)], onChange: (e: { target: { value: string } }) => set({ [k(key)]: e.target.value } as Partial<EntryText>) });
+  const stats = [0, 1, 2, 3].map((i) => form.stats[i] ?? { value: "", label: "", label_en: "" });
+  const labelKey = tab === "en" ? "label_en" : "label";
+  const setStat = (i: number, key: "value" | "label" | "label_en", v: string) => set({ stats: stats.map((s, n) => (n === i ? { ...s, [key]: v } : s)) });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setBusy(true); setError("");
@@ -138,35 +169,38 @@ function EntryForm({ year, place, initial, players, onSaved, onClose }: {
     deleteEntry(year, place).then((l) => { onSaved(l); onClose(); }).catch((err) => setError(err.message));
   };
   const linked = players.has(form.player_name.trim().toLowerCase()) || (form.player_name.trim() === initial.player_name && initial.player_id != null);
+  const missing = TEXT_KEYS.filter((key) => form[key].trim() && !form[`${key}_en`].trim()).length;
   return (
-    <form className="top-form top-entry-form" onSubmit={submit}>
+    <form className="top-form top-entry-form" onSubmit={submit} id="top-entry-form">
       <h3>{t(`Place ${place}`, `${place}-е место`)}</h3>
-      <label>{t("Player", "Игрок")}
+      <label>{t("Player (the same in both languages)", "Игрок (одинаково на обоих языках)")}
         <input list="top-players" value={form.player_name} required maxLength={60} onChange={(e) => set({ player_name: e.target.value })} />
         <small>{form.player_name.trim() ? (linked ? t("Linked to the player's page", "Ссылка на страницу игрока будет") : t("No such player on the site: shown without a link", "Такого игрока на сайте нет: будет без ссылки")) : ""}</small>
       </label>
-      <label>{t("Verdict (one line under the name)", "Вердикт (строка под ником)")}<input value={form.verdict} maxLength={300} onChange={(e) => set({ verdict: e.target.value })} /></label>
-      <fieldset><legend>{t("Four figures", "Четыре цифры")}</legend>
+      <LangTabs tab={tab} onTab={setTab} />
+      {tab === "en" && missing > 0 && <small className="top-hint">{t(`${missing} field(s) have no English yet: the English site shows the Russian there.`, `Без перевода полей: ${missing}. На английской версии сайта там покажется русский текст.`)}</small>}
+      <label>{t("Verdict (one line under the name)", "Вердикт (строка под ником)")}<input maxLength={300} {...field("verdict")} /></label>
+      <fieldset><legend>{t("Four figures (the number is the same in both languages)", "Четыре цифры (число одно на оба языка)")}</legend>
         <div className="top-stat-inputs">
           {stats.map((s, i) => (
             <div key={i}>
-              <input placeholder={t("10", "10")} value={s.value} maxLength={40} aria-label={t(`Figure ${i + 1}`, `Цифра ${i + 1}`)} onChange={(e) => setStat(i, "value", e.target.value)} />
-              <input placeholder={t("titles", "титулов")} value={s.label} maxLength={80} aria-label={t(`Caption ${i + 1}`, `Подпись ${i + 1}`)} onChange={(e) => setStat(i, "label", e.target.value)} />
+              <input placeholder="10" value={s.value} maxLength={40} aria-label={t(`Figure ${i + 1}`, `Цифра ${i + 1}`)} onChange={(e) => setStat(i, "value", e.target.value)} />
+              <input placeholder={tab === "en" ? "titles" : "титулов"} value={s[labelKey] ?? ""} maxLength={80} aria-label={t(`Caption ${i + 1}`, `Подпись ${i + 1}`)} onChange={(e) => setStat(i, labelKey, e.target.value)} />
             </div>
           ))}
         </div>
       </fieldset>
-      <label>{t("Text (a blank line starts a paragraph)", "Текст (пустая строка — новый абзац)")}<textarea rows={8} value={form.body} onChange={(e) => set({ body: e.target.value })} /></label>
+      <label>{t("Text (a blank line starts a paragraph)", "Текст (пустая строка — новый абзац)")}<textarea rows={8} {...field("body")} /></label>
       <div className="top-two">
-        <label>{t("Box 1 title", "Заголовок блока 1")}<input placeholder={t("Why not higher", "Почему не выше")} value={form.up_title} maxLength={80} onChange={(e) => set({ up_title: e.target.value })} />
-          <textarea rows={3} value={form.up_text} onChange={(e) => set({ up_text: e.target.value })} /></label>
-        <label>{t("Box 2 title", "Заголовок блока 2")}<input placeholder={t("Why not lower", "Почему не ниже")} value={form.down_title} maxLength={80} onChange={(e) => set({ down_title: e.target.value })} />
-          <textarea rows={3} value={form.down_text} onChange={(e) => set({ down_text: e.target.value })} /></label>
+        <label>{t("Box 1 title", "Заголовок блока 1")}<input placeholder={tab === "en" ? "Why not higher" : "Почему не выше"} maxLength={80} {...field("up_title")} />
+          <textarea rows={3} {...field("up_text")} /></label>
+        <label>{t("Box 2 title", "Заголовок блока 2")}<input placeholder={tab === "en" ? "Why not lower" : "Почему не ниже"} maxLength={80} {...field("down_title")} />
+          <textarea rows={3} {...field("down_text")} /></label>
       </div>
-      <label>{t("Aside (optional)", "Врезка (необязательно)")}<input placeholder={t("A close call.", "Спорный момент.")} value={form.note_title} maxLength={120} onChange={(e) => set({ note_title: e.target.value })} />
-        <textarea rows={3} value={form.note} onChange={(e) => set({ note: e.target.value })} /></label>
+      <label>{t("Aside (optional)", "Врезка (необязательно)")}<input placeholder={tab === "en" ? "A close call." : "Спорный момент."} maxLength={120} {...field("note_title")} />
+        <textarea rows={3} {...field("note")} /></label>
       <div className="top-actions">
-        <button className="top-btn" disabled={busy}>{t("Save", "Сохранить")}</button>
+        <button className="top-btn" disabled={busy}>{t("Save both languages", "Сохранить оба языка")}</button>
         <button type="button" className="top-btn is-quiet" onClick={onClose}>{t("Cancel", "Отмена")}</button>
         {initial.player_name && <button type="button" className="top-link is-danger" onClick={remove}>{t("Delete the place", "Удалить место")}</button>}
         {error && <span className="top-error">{error}</span>}
@@ -286,9 +320,10 @@ function ImportPanel({ year, onChange }: { year: number; onChange: (l: TopList) 
   );
 }
 
-function Editor({ list, year, onChange }: { list: TopList | null; year: number; onChange: (l: TopList) => void }) {
+function Editor({ list, year, onChange, editing, setEditing }: {
+  list: TopList | null; year: number; onChange: (l: TopList) => void; editing: number | null; setEditing: (p: number | null) => void;
+}) {
   const { t } = useLang();
-  const [editing, setEditing] = useState<number | null>(null);
   const [players, setPlayers] = useState<Map<string, string>>(new Map());
   const [names, setNames] = useState<string[]>([]);
   useEffect(() => {
@@ -307,14 +342,14 @@ function Editor({ list, year, onChange }: { list: TopList | null; year: number; 
       <datalist id="top-players">{names.map((n) => <option key={n} value={n} />)}</datalist>
       <details open={!list}><summary>{t("The list", "Рейтинг")}</summary>
         {/* Keyed by what is saved, so the form never holds values older than the list (after an import, say) */}
-        <ListForm key={JSON.stringify([list?.title, list?.lead, list?.intro, list?.outro, list?.size])} list={list} year={year} onSaved={onChange} />
+        <ListForm key={JSON.stringify([list?.title, list?.lead, list?.intro, list?.outro, list?.size, list?.title_en, list?.lead_en, list?.intro_en, list?.outro_en])} list={list} year={year} onSaved={onChange} />
       </details>
       {list && (
         <>
           {editing != null && (
             <EntryForm key={editing} year={year} place={editing} players={players} initial={current ?? EMPTY_ENTRY} onSaved={onChange} onClose={() => setEditing(null)} />
           )}
-          <PublishPanel list={list} onChange={onChange} onEdit={(p) => { setEditing(p); setTimeout(() => document.getElementById("editor")?.scrollIntoView({ behavior: "smooth" }), 0); }} />
+          <PublishPanel list={list} onChange={onChange} onEdit={setEditing} />
           <ImportPanel year={year} onChange={onChange} />
         </>
       )}
@@ -331,7 +366,7 @@ function asReaders(list: TopList, now: number): TopList {
 
 export function TopPage({ initial }: { initial: TopList | null }) {
   const { year = "" } = useParams();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const when = useWhen();
   useTicker();
   const now = Date.now();
@@ -342,6 +377,12 @@ export function TopPage({ initial }: { initial: TopList | null }) {
   const [error, setError] = useState("");
   const [loaded, setLoaded] = useState(initial != null);
   const [readerView, setReaderView] = useState(false);
+  // The place open in the editor: from its row in the editor's table or the "Edit" on its card
+  const [editing, setEditingState] = useState<number | null>(null);
+  const setEditing = (p: number | null) => {
+    setEditingState(p);
+    if (p != null) { setEditorOpen(true); setTimeout(() => document.getElementById("top-entry-form")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0); }
+  };
   const [editorOpen, setEditorOpen] = useState(true);
   useEffect(() => {
     if (!ready) return;
@@ -386,8 +427,8 @@ export function TopPage({ initial }: { initial: TopList | null }) {
                 </div>
               )}
             </div>
-            <h1>{view.title}</h1>
-            {view.lead && <p className="top-lead">{view.lead}</p>}
+            <h1>{inLang(view.title, view.title_en, lang)}</h1>
+            {inLang(view.lead, view.lead_en, lang) && <p className="top-lead">{inLang(view.lead, view.lead_en, lang)}</p>}
             <div className="top-progress">
               <span>{t(`${outCount} of ${view.size} places out`, `Открыто ${outCount} из ${view.size}`)}</span>
               <div className="top-progress-bar" aria-hidden="true"><i style={{ width: `${(outCount / view.size) * 100}%` }} /></div>
@@ -414,18 +455,18 @@ export function TopPage({ initial }: { initial: TopList | null }) {
               </p>
             )}
           </header>
-          {list.editable && !readerView && editorOpen && <Editor list={list} year={list.year} onChange={setList} />}
-          {view.intro && <div className="top-intro"><Paragraphs text={view.intro} /></div>}
+          {list.editable && !readerView && editorOpen && <Editor list={list} year={list.year} onChange={setList} editing={editing} setEditing={setEditing} />}
+          {inLang(view.intro, view.intro_en, lang) && <div className="top-intro"><Paragraphs text={inLang(view.intro, view.intro_en, lang)} /></div>}
           <div className="top-entries">
-            {shown.map((e) => <EntryView key={e.place} entry={e} editable={view.editable} now={now} year={view.year} />)}
+            {shown.map((e) => <EntryView key={e.place} entry={e} editable={view.editable} now={now} year={view.year} onEdit={() => setEditing(e.place)} />)}
             {shown.length === 0 && <p className="top-hint top-pad">{t("No place is written yet.", "Ни одно место ещё не написано.")}</p>}
           </div>
-          {view.outro && byPlace.get(1) && (isOut(byPlace.get(1)!) || view.editable) && <div className="top-intro top-outro"><Paragraphs text={view.outro} /></div>}
+          {inLang(view.outro, view.outro_en, lang) && byPlace.get(1) && (isOut(byPlace.get(1)!) || view.editable) && <div className="top-intro top-outro"><Paragraphs text={inLang(view.outro, view.outro_en, lang)} /></div>}
         </>
       ) : boss && Number.isInteger(yearNum) ? (
         <>
           <header className="top-hero"><h1>{t(`Top players of ${year}`, `Топ игроков ${year} года`)}</h1><p className="top-lead">{t("There is no list for this year yet. Create it below.", "Рейтинга за этот год пока нет. Создайте его ниже.")}</p></header>
-          <Editor list={null} year={yearNum} onChange={setList} />
+          <Editor list={null} year={yearNum} onChange={setList} editing={editing} setEditing={setEditing} />
         </>
       ) : (
         <p className="top-hint top-pad">{error || t("Nothing here yet.", "Здесь пока ничего нет.")}</p>

@@ -913,6 +913,11 @@ class TopList(SQLModel, table=True):
     lead: str = ""  # the line under the title
     intro: str = ""  # plain text; a blank line starts a new paragraph
     outro: str = ""  # after the first place, the same way
+    # The same in English, shown on the site in English; empty falls back to the Russian above
+    title_en: str = ""
+    lead_en: str = ""
+    intro_en: str = ""
+    outro_en: str = ""
     updated_at: datetime
 
 
@@ -928,7 +933,7 @@ class TopEntry(SQLModel, table=True):
     player_id: str | None = None  # the player's id on the site, for a link to their page
     player_name: str
     verdict: str = ""  # one line under the name
-    stats: str = "[]"  # JSON [[value, label], ...], at most four figures
+    stats: str = "[]"  # JSON [[value, label, label in English], ...], at most four figures
     body: str = ""  # plain text; a blank line starts a new paragraph
     # Two short boxes, "why not higher" and "why not lower" unless titled otherwise
     up_title: str = ""
@@ -937,5 +942,14 @@ class TopEntry(SQLModel, table=True):
     down_text: str = ""
     note_title: str = ""  # a highlighted aside, e.g. on a close call with a neighbour
     note: str = ""
+    # The texts in English, shown on the site in English; an empty one falls back to its Russian
+    verdict_en: str = ""
+    body_en: str = ""
+    up_title_en: str = ""
+    up_text_en: str = ""
+    down_title_en: str = ""
+    down_text_en: str = ""
+    note_title_en: str = ""
+    note_en: str = ""
     publish_at: datetime | None = Field(default=None, index=True)
     updated_at: datetime

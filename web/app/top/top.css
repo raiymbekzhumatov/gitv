@@ -148,3 +148,8 @@
   .top-hero, .top-intro { padding-left: 14px; padding-right: 14px; }
   .top-editor { margin-left: 10px; margin-right: 10px; }
 }
+
+/* Russian / English in the editor's forms */
+.top-tabs { display: inline-flex; width: max-content; border: 1px solid var(--gitv-border); border-radius: 7px; overflow: hidden; }
+.top-tab { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border: 0; background: transparent; color: var(--gitv-muted); cursor: pointer; }
+.top-tab.is-on { background: var(--gitv-accent-strong); color: #fff; }

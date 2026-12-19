@@ -4,23 +4,29 @@
 import { getJson } from "../api";
 import { authRequest } from "../auth/client";
 
-export type Stat = { value: string; label: string };
+export type Stat = { value: string; label: string; label_en?: string }; // label_en: the caption in English
 
 export type EntryText = {
   player_id: string | null; player_name: string; verdict: string; stats: Stat[]; body: string;
   up_title: string; up_text: string; down_title: string; down_text: string; note_title: string; note: string;
-};
+} & Record<`${TextKey}_en`, string>; // the same texts in English: the site in English shows them, an empty one the Russian
+
+export const TEXT_KEYS = ["verdict", "body", "up_title", "up_text", "down_title", "down_text", "note_title", "note"] as const;
+export type TextKey = (typeof TEXT_KEYS)[number];
 
 // publish_at: when it comes (or came) out; null: a draft, which only a super admin sees
 export type Entry = EntryText & { place: number; publish_at: string | null; updated_at: string };
 
 // outro: shown after the first place
-export type ListText = { title: string; lead: string; intro: string; outro: string; size: number };
+export type ListText = {
+  title: string; lead: string; intro: string; outro: string; size: number;
+  title_en: string; lead_en: string; intro_en: string; outro_en: string; // in English; empty: the Russian is shown
+};
 
 // editable: a super admin's view, drafts included. next_at: when the next place comes out (not whose it is).
 export type TopList = ListText & { year: number; entries: Entry[]; next_at: string | null; editable: boolean };
 
-export type ListSummary = { year: number; title: string; size: number; revealed: number };
+export type ListSummary = { year: number; title: string; title_en: string; size: number; revealed: number };
 
 export const TOGETHER = 5; // the top five come out together
 
@@ -73,11 +79,18 @@ export function listPlayers(signal?: AbortSignal) {
 export const EMPTY_ENTRY: EntryText = {
   player_id: null, player_name: "", verdict: "", stats: [], body: "",
   up_title: "", up_text: "", down_title: "", down_text: "", note_title: "", note: "",
+  verdict_en: "", body_en: "", up_title_en: "", up_text_en: "", down_title_en: "", down_text_en: "", note_title_en: "", note_en: "",
 };
 
+// A text in the site's language: English when the site is in English and there is an English one, else the Russian
+// (or the English when only that was written)
+export function inLang(ru: string | undefined, en: string | undefined, lang: string): string {
+  return (lang === "en" ? en || ru : ru || en) ?? "";
+}
+
 // The home page's card: the newest list with a place out, as everyone sees it (null while none is out)
-export type Revealed = { place: number; player_id: string | null; player_name: string; verdict: string; publish_at: string };
-export type Latest = { year: number; title: string; size: number; places: Revealed[]; next_at: string | null };
+export type Revealed = { place: number; player_id: string | null; player_name: string; verdict: string; verdict_en: string; publish_at: string };
+export type Latest = { year: number; title: string; title_en: string; size: number; places: Revealed[]; next_at: string | null };
 
 export function fetchLatest(signal?: AbortSignal) {
   return getJson<Latest | null>("/api/v1/top-players/latest", { signal });

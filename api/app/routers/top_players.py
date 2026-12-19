@@ -29,6 +29,7 @@ Place = Annotated[int, Path(ge=1, le=50)]
 class Stat(BaseModel):
     value: str = Field(max_length=40)
     label: str = Field(max_length=80)
+    label_en: str = Field(default="", max_length=80)  # the caption in English; empty: the Russian one
 
 
 class EntryIn(BaseModel):
@@ -43,6 +44,19 @@ class EntryIn(BaseModel):
     down_text: str = Field(default="", max_length=2_000)
     note_title: str = Field(default="", max_length=120)
     note: str = Field(default="", max_length=4_000)
+    # The same texts in English (the site in English shows them; an empty one falls back to its Russian)
+    verdict_en: str = Field(default="", max_length=300)
+    body_en: str = Field(default="", max_length=20_000)
+    up_title_en: str = Field(default="", max_length=80)
+    up_text_en: str = Field(default="", max_length=2_000)
+    down_title_en: str = Field(default="", max_length=80)
+    down_text_en: str = Field(default="", max_length=2_000)
+    note_title_en: str = Field(default="", max_length=120)
+    note_en: str = Field(default="", max_length=4_000)
+
+
+TEXTS = ("verdict", "body", "up_title", "up_text", "down_title", "down_text", "note_title", "note")
+TEXTS_EN = tuple(f"{key}_en" for key in TEXTS)
 
 
 class EntryOut(EntryIn):
@@ -57,6 +71,11 @@ class ListIn(BaseModel):
     intro: str = Field(default="", max_length=20_000)
     outro: str = Field(default="", max_length=20_000)
     size: int = Field(default=15, ge=TOGETHER, le=50)
+    # The same in English; empty falls back to the Russian
+    title_en: str = Field(default="", max_length=120)
+    lead_en: str = Field(default="", max_length=600)
+    intro_en: str = Field(default="", max_length=20_000)
+    outro_en: str = Field(default="", max_length=20_000)
 
 
 class ListOut(ListIn):
@@ -69,6 +88,7 @@ class ListOut(ListIn):
 class ListSummary(BaseModel):
     year: int
     title: str
+    title_en: str
     size: int
     revealed: int
 
@@ -78,6 +98,7 @@ class Revealed(BaseModel):
     player_id: str | None
     player_name: str
     verdict: str
+    verdict_en: str
     publish_at: datetime
 
 
@@ -86,6 +107,7 @@ class Latest(BaseModel):
 
     year: int
     title: str
+    title_en: str
     size: int
     places: list[Revealed]  # the places out, by place
     next_at: datetime | None
@@ -113,20 +135,20 @@ def is_out(entry: TopEntry, now: datetime) -> bool:
     return entry.publish_at is not None and aware(entry.publish_at) <= now
 
 
+def stats_of(raw: str | None) -> list[Stat]:
+    """[[value, label], ...] as first stored, or [[value, label, label in English], ...]"""
+    return [
+        Stat(value=row[0], label=row[1], label_en=row[2] if len(row) > 2 else "") for row in json.loads(raw or "[]")
+    ]
+
+
 def entry_out(entry: TopEntry) -> EntryOut:
     return EntryOut(
         place=entry.place,
         player_id=entry.player_id,
         player_name=entry.player_name,
-        verdict=entry.verdict,
-        stats=[Stat(value=v, label=label) for v, label in json.loads(entry.stats or "[]")],
-        body=entry.body,
-        up_title=entry.up_title,
-        up_text=entry.up_text,
-        down_title=entry.down_title,
-        down_text=entry.down_text,
-        note_title=entry.note_title,
-        note=entry.note,
+        stats=stats_of(entry.stats),
+        **{key: getattr(entry, key) for key in TEXTS + TEXTS_EN},
         publish_at=aware(entry.publish_at),
         updated_at=aware(entry.updated_at),
     )
@@ -157,6 +179,10 @@ def shown(session: SessionDep, year: int, editor: bool) -> ListOut:
         lead=row.lead,
         intro=row.intro,
         outro=row.outro,
+        title_en=row.title_en,
+        lead_en=row.lead_en,
+        intro_en=row.intro_en,
+        outro_en=row.outro_en,
         size=row.size,
         entries=[entry_out(r) for r in out],
         next_at=min(upcoming, default=None),
@@ -173,7 +199,9 @@ def list_years(session: SessionDep, user: Annotated[User | None, Depends(get_opt
     for row in session.exec(select(TopList).order_by(TopList.year.desc())):
         revealed = sum(is_out(e, now) for e in entries(session, row.year))
         if revealed or editor:
-            found.append(ListSummary(year=row.year, title=row.title, size=row.size, revealed=revealed))
+            found.append(
+                ListSummary(year=row.year, title=row.title, title_en=row.title_en, size=row.size, revealed=revealed)
+            )
     return found
 
 
@@ -190,6 +218,7 @@ def latest(session: SessionDep):
         return Latest(
             year=row.year,
             title=row.title,
+            title_en=row.title_en,
             size=row.size,
             places=[
                 Revealed(
@@ -197,6 +226,7 @@ def latest(session: SessionDep):
                     player_id=e.player_id,
                     player_name=e.player_name,
                     verdict=e.verdict,
+                    verdict_en=e.verdict_en,
                     publish_at=aware(e.publish_at),
                 )
                 for e in out
@@ -223,6 +253,8 @@ def save_list(year: Year, data: ListIn, session: SessionDep, _: Annotated[User, 
     row = session.get(TopList, year) or TopList(year=year, title=data.title, updated_at=datetime.now(UTC))
     row.title, row.lead, row.size = data.title.strip(), data.lead.strip(), data.size
     row.intro, row.outro = data.intro.strip(), data.outro.strip()
+    for key in ("title_en", "lead_en", "intro_en", "outro_en"):
+        setattr(row, key, getattr(data, key).strip())
     row.updated_at = datetime.now(UTC)
     session.add(row)
     session.commit()
@@ -240,12 +272,13 @@ def save_entry(
     entry = session.exec(select(TopEntry).where(TopEntry.year == year, TopEntry.place == place)).first()
     if entry is None:
         entry = TopEntry(year=year, place=place, player_name=data.player_name, updated_at=datetime.now(UTC))
-    for key in ("verdict", "body", "up_title", "up_text", "down_title", "down_text", "note_title", "note"):
+    for key in TEXTS + TEXTS_EN:
         setattr(entry, key, getattr(data, key).strip())
     entry.player_name = data.player_name.strip()
     entry.player_id = (data.player_id or "").strip() or None
     entry.stats = json.dumps(
-        [[s.value.strip(), s.label.strip()] for s in data.stats if s.value.strip()], ensure_ascii=False
+        [[s.value.strip(), s.label.strip(), s.label_en.strip()] for s in data.stats if s.value.strip()],
+        ensure_ascii=False,
     )
     entry.updated_at = datetime.now(UTC)
     session.add(entry)
