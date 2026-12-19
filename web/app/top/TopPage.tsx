@@ -5,7 +5,7 @@ import { Brand } from "../components/Brand";
 import { useAuth } from "../auth/useCurrentUser";
 import { useLang } from "../i18n";
 import {
-  deleteEntry, EMPTY_ENTRY, listPlayers, publish, readList, saveEntry, saveList, schedule, TOGETHER, untilText,
+  deleteEntry, EMPTY_ENTRY, listPlayers, publish, readList, saveEntry, saveList, schedule, TOGETHER, untilText, medal,
   type Entry, type EntryText, type ListText, type TopList,
 } from "./api";
 import { TrophyIcon } from "./TrophyIcon";
@@ -53,7 +53,7 @@ function EntryView({ entry, editable, now }: { entry: Entry; editable: boolean; 
   const out = at != null && at <= now;
   const fresh = out && now - at! < 24 * 3600 * 1000;
   return (
-    <article className={`top-entry${entry.place <= TOGETHER ? " is-top" : ""}${out ? "" : " is-draft"}`} id={`place-${entry.place}`}>
+    <article className={`top-entry${entry.place <= TOGETHER ? " is-top" : ""}${medal(entry.place)}${out ? "" : " is-draft"}`} id={`place-${entry.place}`}>
       <div className="top-entry-head">
         <div className="top-entry-num" aria-label={t(`Place ${entry.place}`, `${entry.place}-е место`)}>{entry.place}</div>
         <div className="top-entry-who">
@@ -397,7 +397,7 @@ export function TopPage({ initial }: { initial: TopList | null }) {
                 const out = e != null && isOut(e);
                 const next = p === nextPlace || (nextPlace != null && nextPlace <= TOGETHER && p <= TOGETHER);
                 return (
-                  <li key={p} className={`${p <= TOGETHER ? "is-top" : ""}${out ? " is-out" : " is-hidden"}${next && view.next_at ? " is-next" : ""}`}>
+                  <li key={p} className={`${p <= TOGETHER ? "is-top" : ""}${medal(p)}${out ? " is-out" : " is-hidden"}${next && view.next_at ? " is-next" : ""}`}>
                     <b>{p}</b>
                     {e && (out || view.editable) ? <a href={`#place-${p}`}>{e.player_name}</a> : <span aria-label={t("Not out yet", "Ещё не открыто")}>?</span>}
                   </li>

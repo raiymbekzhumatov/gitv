@@ -24,6 +24,11 @@ export type ListSummary = { year: number; title: string; size: number; revealed:
 
 export const TOGETHER = 5; // the top five come out together
 
+// The podium's colors, as everywhere on the site (1st gold, 2nd silver, 3rd bronze): a class name, or "" past 3rd
+export function medal(place: number): string {
+  return place === 1 ? " is-gold" : place === 2 ? " is-silver" : place === 3 ? " is-bronze" : "";
+}
+
 export function readList(year: string, signal?: AbortSignal) {
   return getJson<TopList>(`/api/v1/top-players/${encodeURIComponent(year)}`, { signal, notFound: ["Nothing here yet.", "Здесь пока ничего нет."] });
 }

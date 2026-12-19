@@ -19,7 +19,7 @@ import { useLang } from "../i18n";
 import { Nick } from "../components/PlayerNick";
 import { HighLowIcon } from "../games/HighLowIcon";
 import type { HomeInitial } from "../routes/home";
-import { fetchLatest, TOGETHER, untilText, type Latest } from "../top/api";
+import { fetchLatest, medal, TOGETHER, untilText, type Latest } from "../top/api";
 import { TrophyIcon } from "../top/TrophyIcon";
 
 const CHAMPIONS = 5;
@@ -294,7 +294,7 @@ function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
       </div>
       {newest.slice(0, TOP_ROWS).map((p, i) => (
         <div className={`gitv-row home-top-row${i === 0 ? " is-newest" : ""}`} key={p.place}>
-          <b className={`home-top-num${p.place <= TOGETHER ? " is-top" : ""}`}>{p.place}</b>
+          <b className={`home-top-num${p.place <= TOGETHER ? " is-top" : ""}${medal(p.place)}`}>{p.place}</b>
           <span className="gitv-champion-text">
             <span className="gitv-champion-name">
               {p.player_id ? <Link to={`/player/${p.player_id}`} className="gitv-row-link"><Nick id={p.player_id} name={p.player_name} /></Link> : <span>{p.player_name}</span>}
