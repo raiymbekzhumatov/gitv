@@ -374,3 +374,5 @@
 .home-top-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gitv-accent); }
 @media (prefers-reduced-motion: no-preference) { .home-top-dot { animation: home-top-breathe 2.4s ease-in-out infinite; } }
 @keyframes home-top-breathe { 50% { opacity: .25; } }
+.home-top-badge { width: 46px; height: auto; aspect-ratio: 320 / 416; flex: none; margin: -2px 0; filter: drop-shadow(0 3px 6px rgb(0 0 0 / .4)); }
+.home-top-badge.is-number { display: grid; place-items: center; font-family: var(--gitv-font-display); font-weight: 800; font-size: 17px; color: var(--gitv-accent); }

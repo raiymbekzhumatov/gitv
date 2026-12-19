@@ -9,6 +9,7 @@ import {
   type Entry, type EntryText, type ListText, type TopList,
 } from "./api";
 import { TrophyIcon } from "./TrophyIcon";
+import { TopBadge } from "./TopBadge";
 import "./top.css";
 
 // A year's best players (/top/:year), HLTV style: a countdown from the last place to the first, each with what was
@@ -46,7 +47,7 @@ function useTicker(ms = 30_000) {
   useEffect(() => { const id = window.setInterval(() => setTick((n) => n + 1), ms); return () => window.clearInterval(id); }, [ms]);
 }
 
-function EntryView({ entry, editable, now }: { entry: Entry; editable: boolean; now: number }) {
+function EntryView({ entry, editable, now, year }: { entry: Entry; editable: boolean; now: number; year: number }) {
   const { t } = useLang();
   const when = useWhen();
   const at = entry.publish_at ? new Date(entry.publish_at).getTime() : null;
@@ -55,7 +56,7 @@ function EntryView({ entry, editable, now }: { entry: Entry; editable: boolean; 
   return (
     <article className={`top-entry${entry.place <= TOGETHER ? " is-top" : ""}${medal(entry.place)}${out ? "" : " is-draft"}`} id={`place-${entry.place}`}>
       <div className="top-entry-head">
-        <div className="top-entry-num" aria-label={t(`Place ${entry.place}`, `${entry.place}-е место`)}>{entry.place}</div>
+        <TopBadge className="top-entry-num" year={year} place={entry.place} label={t(`Place ${entry.place}`, `${entry.place}-е место`)} />
         <div className="top-entry-who">
           <h2 className="top-entry-name">
             {entry.player_id ? <Link to={`/player/${encodeURIComponent(entry.player_id)}`}>{entry.player_name}</Link> : entry.player_name}
@@ -416,7 +417,7 @@ export function TopPage({ initial }: { initial: TopList | null }) {
           {list.editable && !readerView && editorOpen && <Editor list={list} year={list.year} onChange={setList} />}
           {view.intro && <div className="top-intro"><Paragraphs text={view.intro} /></div>}
           <div className="top-entries">
-            {shown.map((e) => <EntryView key={e.place} entry={e} editable={view.editable} now={now} />)}
+            {shown.map((e) => <EntryView key={e.place} entry={e} editable={view.editable} now={now} year={view.year} />)}
             {shown.length === 0 && <p className="top-hint top-pad">{t("No place is written yet.", "Ни одно место ещё не написано.")}</p>}
           </div>
           {view.outro && byPlace.get(1) && (isOut(byPlace.get(1)!) || view.editable) && <div className="top-intro top-outro"><Paragraphs text={view.outro} /></div>}

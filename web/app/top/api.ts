@@ -24,6 +24,12 @@ export type ListSummary = { year: number; title: string; size: number; revealed:
 
 export const TOGETHER = 5; // the top five come out together
 
+// The place's GITV Awards badge (web/public/awards/{year}/topNN.webp, 320x416): a year without badges falls back to
+// the plain number (TopBadge hides a picture that doesn't load)
+export function badgeUrl(year: number, place: number) {
+  return `/awards/${year}/top${String(place).padStart(2, "0")}.webp`;
+}
+
 // The podium's colors, as everywhere on the site (1st gold, 2nd silver, 3rd bronze): a class name, or "" past 3rd
 export function medal(place: number): string {
   return place === 1 ? " is-gold" : place === 2 ? " is-silver" : place === 3 ? " is-bronze" : "";

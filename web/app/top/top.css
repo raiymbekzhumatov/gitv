@@ -65,8 +65,8 @@
 .top-entry.is-top { border-color: var(--gitv-border-muted); }
 .top-entry.is-draft { border-style: dashed; opacity: .82; }
 .top-entry-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 20px; align-items: center; }
-.top-entry-num { min-width: 1.1em; font-family: var(--gitv-font-display); font-weight: 800; font-size: clamp(52px, 7.5vw, 76px); line-height: .85; text-align: center;
-  color: var(--gitv-accent); }
+.top-entry-num { width: clamp(84px, 12vw, 116px); height: auto; aspect-ratio: 320 / 416; object-fit: contain; filter: drop-shadow(0 6px 14px rgb(0 0 0 / .45)); }
+.top-entry-num.is-number { display: grid; place-items: center; filter: none; font-family: var(--gitv-font-display); font-weight: 800; font-size: clamp(52px, 7.5vw, 76px); line-height: .85; color: var(--gitv-accent); }
 .top-entry.is-top .top-entry-num { color: var(--gitv-text); }
 .top-entry.is-gold .top-entry-num { color: var(--gitv-gold); }
 .top-entry.is-silver .top-entry-num { color: var(--gitv-silver); }
