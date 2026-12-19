@@ -22,6 +22,10 @@ and standings. The site is bilingual (English and Russian).
   day; on the 24th the next phase must be in, or the owner is told in Telegram.
 - **Stygian Onslaught** (`/stygian`, «Мрачный натиск»; under Abyss in the navbar) — every Onslaught since 5.7 from alioth.wiki: the three bosses on the hardest
   level with their HP on difficulty 5 and 6, resistances, shields, strong and weak elements, buffs and mechanics.
+- **Top players of the year** (`/top/{year}`, super admins only write it) — an HLTV-style countdown: a super admin
+  writes the list and each place on the page (or imports them as JSON) and reveals them one by one, now, at a time or
+  by the reveal schedule (a place a day from the last, the top five together on the last day). Nobody else sees a place
+  before it's out; the menu shows the list once one is (`api/app/routers/top_players.py`, `web/app/top/`).
 - **Community** — Discord sign-in; writers post news and articles;
   event organizers schedule matches of the day.
 - **Data page** (`/data`, admins and super admins) — what used to take a command on the server or a change in the

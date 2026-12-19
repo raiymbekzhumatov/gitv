@@ -1,0 +1,267 @@
+"""A year's best players (/top/{year}), HLTV style: a super admin writes a list (TopList) and its places (TopEntry) on
+the page and reveals them one by one, from the last place up, the top five together on the last day.
+
+Only a super admin sees or changes what isn't out yet. Everyone else is told the list's title and introduction once a
+place is out, the places that are out, and when the next one comes out (not whose it is). A place is out once its
+publish_at has passed: a super admin publishes it now, at a time, or with the reveal schedule, which puts the places
+from the last to the 6th one a day apart and the top five together on the day after.
+"""
+
+import json
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, status
+from pydantic import BaseModel, Field
+from sqlmodel import select
+
+from ..database import SessionDep
+from ..dependencies import get_current_super_admin, get_optional_user
+from ..models import Role, TopEntry, TopList, User
+
+router = APIRouter(prefix="/top-players", tags=["top players"])
+
+TOGETHER = 5  # the top five come out together
+Year = Annotated[int, Path(ge=2000, le=2100)]
+Place = Annotated[int, Path(ge=1, le=50)]
+
+
+class Stat(BaseModel):
+    value: str = Field(max_length=40)
+    label: str = Field(max_length=80)
+
+
+class EntryIn(BaseModel):
+    player_id: str | None = Field(default=None, max_length=64)
+    player_name: str = Field(min_length=1, max_length=60)
+    verdict: str = Field(default="", max_length=300)
+    stats: list[Stat] = Field(default=[], max_length=4)
+    body: str = Field(default="", max_length=20_000)
+    up_title: str = Field(default="", max_length=80)
+    up_text: str = Field(default="", max_length=2_000)
+    down_title: str = Field(default="", max_length=80)
+    down_text: str = Field(default="", max_length=2_000)
+    note_title: str = Field(default="", max_length=120)
+    note: str = Field(default="", max_length=4_000)
+
+
+class EntryOut(EntryIn):
+    place: int
+    publish_at: datetime | None  # when it comes out (or came out); None: a draft, seen by a super admin only
+    updated_at: datetime
+
+
+class ListIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    lead: str = Field(default="", max_length=600)
+    intro: str = Field(default="", max_length=20_000)
+    outro: str = Field(default="", max_length=20_000)
+    size: int = Field(default=15, ge=TOGETHER, le=50)
+
+
+class ListOut(ListIn):
+    year: int
+    entries: list[EntryOut]  # by place; for anyone but a super admin only the places that are out
+    next_at: datetime | None  # when the next place comes out, if one is set to
+    editable: bool  # a super admin: everything is here, drafts included
+
+
+class ListSummary(BaseModel):
+    year: int
+    title: str
+    size: int
+    revealed: int
+
+
+class PublishIn(BaseModel):
+    places: list[int] = Field(min_length=1, max_length=50)
+    at: datetime | None = None  # None: now
+    unpublish: bool = False  # back to a draft
+
+
+class ScheduleIn(BaseModel):
+    start: datetime  # the first place's moment; the rest a day apart at the same time
+
+
+def aware(moment: datetime | None) -> datetime | None:
+    """SQLite gives times back without a zone; they are stored in UTC."""
+    if moment is None or moment.tzinfo is not None:
+        return moment
+    return moment.replace(tzinfo=UTC)
+
+
+def is_out(entry: TopEntry, now: datetime) -> bool:
+    return entry.publish_at is not None and aware(entry.publish_at) <= now
+
+
+def entry_out(entry: TopEntry) -> EntryOut:
+    return EntryOut(
+        place=entry.place,
+        player_id=entry.player_id,
+        player_name=entry.player_name,
+        verdict=entry.verdict,
+        stats=[Stat(value=v, label=label) for v, label in json.loads(entry.stats or "[]")],
+        body=entry.body,
+        up_title=entry.up_title,
+        up_text=entry.up_text,
+        down_title=entry.down_title,
+        down_text=entry.down_text,
+        note_title=entry.note_title,
+        note=entry.note,
+        publish_at=aware(entry.publish_at),
+        updated_at=aware(entry.updated_at),
+    )
+
+
+def entries(session: SessionDep, year: int) -> list[TopEntry]:
+    return list(session.exec(select(TopEntry).where(TopEntry.year == year).order_by(TopEntry.place)))
+
+
+def the_list(session: SessionDep, year: int) -> TopList:
+    row = session.get(TopList, year)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such list.")
+    return row
+
+
+def shown(session: SessionDep, year: int, editor: bool) -> ListOut:
+    row = the_list(session, year)
+    now = datetime.now(UTC)
+    rows = entries(session, year)
+    out = [r for r in rows if editor or is_out(r, now)]
+    if not out and not editor:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such list.")
+    upcoming = [aware(r.publish_at) for r in rows if r.publish_at is not None and not is_out(r, now)]
+    return ListOut(
+        year=row.year,
+        title=row.title,
+        lead=row.lead,
+        intro=row.intro,
+        outro=row.outro,
+        size=row.size,
+        entries=[entry_out(r) for r in out],
+        next_at=min(upcoming, default=None),
+        editable=editor,
+    )
+
+
+@router.get("", response_model=list[ListSummary])
+def list_years(session: SessionDep, user: Annotated[User | None, Depends(get_optional_user)]):
+    """The lists with a place out (all of them for a super admin), the newest year first: for the site's menu."""
+    editor = user is not None and user.role == Role.super_admin
+    now = datetime.now(UTC)
+    found = []
+    for row in session.exec(select(TopList).order_by(TopList.year.desc())):
+        revealed = sum(is_out(e, now) for e in entries(session, row.year))
+        if revealed or editor:
+            found.append(ListSummary(year=row.year, title=row.title, size=row.size, revealed=revealed))
+    return found
+
+
+@router.get("/{year}", response_model=ListOut)
+def read_list(year: Year, session: SessionDep, user: Annotated[User | None, Depends(get_optional_user)]):
+    """A year's list: for a super admin every place, with when each comes out; for anyone else the places out."""
+    return shown(session, year, user is not None and user.role == Role.super_admin)
+
+
+@router.put("/{year}", response_model=ListOut)
+def save_list(year: Year, data: ListIn, session: SessionDep, _: Annotated[User, Depends(get_current_super_admin)]):
+    """Makes or changes the year's list: its title, the line under it, the introduction and how many places."""
+    taken = [e.place for e in entries(session, year) if e.place > data.size]
+    if taken:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Remove the places past the list's size first."
+        )
+    row = session.get(TopList, year) or TopList(year=year, title=data.title, updated_at=datetime.now(UTC))
+    row.title, row.lead, row.size = data.title.strip(), data.lead.strip(), data.size
+    row.intro, row.outro = data.intro.strip(), data.outro.strip()
+    row.updated_at = datetime.now(UTC)
+    session.add(row)
+    session.commit()
+    return shown(session, year, True)
+
+
+@router.put("/{year}/places/{place}", response_model=ListOut)
+def save_entry(
+    year: Year, place: Place, data: EntryIn, session: SessionDep, _: Annotated[User, Depends(get_current_super_admin)]
+):
+    """Writes or rewrites a place. Rewriting one that is out changes it on the page at once; its date stays."""
+    row = the_list(session, year)
+    if place > row.size:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The list has fewer places.")
+    entry = session.exec(select(TopEntry).where(TopEntry.year == year, TopEntry.place == place)).first()
+    if entry is None:
+        entry = TopEntry(year=year, place=place, player_name=data.player_name, updated_at=datetime.now(UTC))
+    for key in ("verdict", "body", "up_title", "up_text", "down_title", "down_text", "note_title", "note"):
+        setattr(entry, key, getattr(data, key).strip())
+    entry.player_name = data.player_name.strip()
+    entry.player_id = (data.player_id or "").strip() or None
+    entry.stats = json.dumps(
+        [[s.value.strip(), s.label.strip()] for s in data.stats if s.value.strip()], ensure_ascii=False
+    )
+    entry.updated_at = datetime.now(UTC)
+    session.add(entry)
+    session.commit()
+    return shown(session, year, True)
+
+
+@router.delete("/{year}/places/{place}", response_model=ListOut)
+def delete_entry(year: Year, place: Place, session: SessionDep, _: Annotated[User, Depends(get_current_super_admin)]):
+    the_list(session, year)
+    entry = session.exec(select(TopEntry).where(TopEntry.year == year, TopEntry.place == place)).first()
+    if entry is not None:
+        session.delete(entry)
+        session.commit()
+    return shown(session, year, True)
+
+
+def check_together(places: set[int], size: int) -> None:
+    """The top five come out only all at once."""
+    top = set(range(1, min(TOGETHER, size) + 1))
+    if places & top and not top <= places:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The top five come out together: pick all five."
+        )
+
+
+@router.post("/{year}/publish", response_model=ListOut)
+def publish(year: Year, data: PublishIn, session: SessionDep, _: Annotated[User, Depends(get_current_super_admin)]):
+    """Puts places out now or at a time, or back to drafts (unpublish). The top five go only all together."""
+    row = the_list(session, year)
+    found = {e.place: e for e in entries(session, year)}
+    places = set(data.places)
+    missing = sorted(places - set(found))
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Write these places first: {', '.join(map(str, missing))}.",
+        )
+    if not data.unpublish:
+        check_together(places, row.size)
+    moment = None if data.unpublish else (aware(data.at) or datetime.now(UTC))
+    for place in places:
+        found[place].publish_at = moment
+        session.add(found[place])
+    session.commit()
+    return shown(session, year, True)
+
+
+@router.post("/{year}/schedule", response_model=ListOut)
+def schedule(year: Year, data: ScheduleIn, session: SessionDep, _: Annotated[User, Depends(get_current_super_admin)]):
+    """The reveal schedule: the last place at start, each next one a day later down to the 6th, then the top five
+    together a day after that. Every place has to be written first."""
+    row = the_list(session, year)
+    found = {e.place: e for e in entries(session, year)}
+    missing = [p for p in range(1, row.size + 1) if p not in found]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"Write these places first: {', '.join(map(str, missing))}.",
+        )
+    start = aware(data.start)
+    for place, entry in found.items():
+        day = row.size - max(place, TOGETHER)
+        entry.publish_at = start + timedelta(days=day)
+        session.add(entry)
+    session.commit()
+    return shown(session, year, True)

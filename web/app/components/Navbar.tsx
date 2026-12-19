@@ -8,6 +8,7 @@ import { NavSearch } from "./NavSearch";
 import { SignOutIcon } from "./SignOutIcon";
 import { fetchStreamNames, fetchUnresolved } from "../unresolved/api";
 import { visit, watchBalance } from "../bets/api";
+import { listYears, type ListSummary } from "../top/api";
 import "../unresolved/unresolved.css";
 import "./navbar.css";
 
@@ -26,6 +27,20 @@ const endgame: { label: [string, string]; to: string }[] = [
   { label: ["Spiral Abyss", "Витая Бездна"], to: "/abyss" },
   { label: ["Stygian Onslaught", "Мрачный натиск"], to: "/stygian" },
 ];
+
+// The year's best players lists (top/api.ts), asked once per page load: a super admin's include the unpublished ones.
+const topLists = new Map<string, Promise<ListSummary[]>>();
+function useTopList(role: string | undefined): ListSummary | null {
+  const [found, setFound] = useState<ListSummary | null>(null);
+  useEffect(() => {
+    const key = role ?? "guest";
+    if (!topLists.has(key)) topLists.set(key, listYears().catch(() => []));
+    let live = true;
+    topLists.get(key)!.then((rows) => { if (live) setFound(rows[0] ?? null); });
+    return () => { live = false; };
+  }, [role]);
+  return found;
+}
 
 function NavItem({ label, to, also = [], className = "", badge }: { label: string; to?: string; also?: string[]; className?: string; badge?: number }) {
   const { pathname } = useLocation();
@@ -78,6 +93,8 @@ export function Navbar() {
   const user = useCurrentUser();
   const { t, locale } = useLang();
   const { pathname } = useLocation();
+  const top = useTopList(user?.role);
+  const boss = user?.role === "super_admin";
   // On phones the sections and the search drop down from a button; on wider screens they stand in the bar (navbar.css).
   const [open, setOpen] = useState(false);
   const nav = useRef<HTMLElement>(null);
@@ -123,6 +140,7 @@ export function Navbar() {
         </button>
         <div id="gitv-nav-menu" className={`gitv-nav-menu${open ? " is-open" : ""}`}>
           {links.map(({ label, ...link }) => <NavItem key={label[0]} label={t(...label)} {...link} />)}
+          {top && top.revealed > 0 && <NavItem label={t(`Top ${top.size}`, `Топ-${top.size}`)} to={`/top/${top.year}`} />}
           <DropMenu label={t("Abyss", "Бездна")} items={endgame.map(({ label, to }) => ({ label: t(...label), to }))} />
           {bettor && <NavItem label={points == null ? t("Bets", "Ставки") : `${t("Bets", "Ставки")} · ${points.toLocaleString(locale)}`} to="/bets" />}
           {staff ? (
@@ -130,6 +148,7 @@ export function Navbar() {
               { label: t("Unresolved", "Неразрешённые"), to: "/unresolved", badge: unresolved },
               { label: t("Data", "Данные"), to: "/data" },
               { label: t("Analytics", "Аналитика"), to: "/analytics" },
+              ...(boss ? [{ label: t("Top players", "Топ игроков"), to: `/top/${top?.year ?? new Date().getFullYear()}` }] : []),
             ]} />
           ) : editor && <NavItem label={t("Unresolved", "Неразрешённые")} to="/unresolved" badge={unresolved} />}
           <NavSearch />

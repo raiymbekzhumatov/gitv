@@ -1,0 +1,373 @@
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useParams } from "react-router";
+import { Navbar } from "../components/Navbar";
+import { Brand } from "../components/Brand";
+import { useAuth } from "../auth/useCurrentUser";
+import { useLang } from "../i18n";
+import {
+  deleteEntry, EMPTY_ENTRY, listPlayers, publish, readList, saveEntry, saveList, schedule, TOGETHER,
+  type Entry, type EntryText, type ListText, type TopList,
+} from "./api";
+import "./top.css";
+
+// A year's best players (/top/:year), HLTV style: a countdown from the last place to the first, each with what was
+// written about them. A super admin writes and reveals it here (the editor under the page's header).
+
+function Frame({ children }: { children: ReactNode }) {
+  return (
+    <main className="gitv-page">
+      <div className="gitv-frame player-frame news-frame">
+        <Navbar />
+        <div className="gitv-content">
+          <Brand />
+          <div className="player-content match-content">{children}</div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+// Plain text: a blank line starts a new paragraph, a single line break stays one.
+function Paragraphs({ text, className }: { text: string; className?: string }) {
+  const parts = text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+  return <>{parts.map((p, i) => <p key={i} className={className}>{p}</p>)}</>;
+}
+
+function useWhen() {
+  const { locale } = useLang();
+  return (iso: string) => new Date(iso).toLocaleString(locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+}
+
+function EntryView({ entry, editable }: { entry: Entry; editable: boolean }) {
+  const { t } = useLang();
+  const when = useWhen();
+  const out = entry.publish_at != null && new Date(entry.publish_at) <= new Date();
+  return (
+    <article className={`top-entry${entry.place <= TOGETHER ? " is-top" : ""}`} id={`place-${entry.place}`}>
+      <div className="top-entry-head">
+        <div className="top-entry-num">{entry.place}</div>
+        <div>
+          <h2 className="top-entry-name">
+            {entry.player_id ? <Link to={`/player/${encodeURIComponent(entry.player_id)}`}>{entry.player_name}</Link> : entry.player_name}
+          </h2>
+          {entry.verdict && <div className="top-entry-verdict">{entry.verdict}</div>}
+          {editable && (
+            <div className="top-entry-status">
+              <span className={`top-badge${out ? " is-out" : entry.publish_at ? " is-planned" : ""}`}>
+                {out ? t("Out", "Опубликовано") : entry.publish_at ? `${t("Comes out", "Выйдет")} ${when(entry.publish_at)}` : t("Draft", "Черновик")}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+      {entry.stats.length > 0 && (
+        <div className="top-stats">
+          {entry.stats.map((s, i) => <div key={i}><b>{s.value}</b>{s.label}</div>)}
+        </div>
+      )}
+      <Paragraphs text={entry.body} />
+      {(entry.up_text || entry.down_text) && (
+        <div className="top-why">
+          {entry.up_text && <div><b>{entry.up_title || t("Why not higher", "Почему не выше")}</b>{entry.up_text}</div>}
+          {entry.down_text && <div className="is-down"><b>{entry.down_title || t("Why not lower", "Почему не ниже")}</b>{entry.down_text}</div>}
+        </div>
+      )}
+      {entry.note && <div className="top-note">{entry.note_title && <b>{entry.note_title} </b>}{entry.note}</div>}
+    </article>
+  );
+}
+
+// ——— The super admin's editor ———
+
+function ListForm({ list, year, onSaved }: { list: TopList | null; year: number; onSaved: (l: TopList) => void }) {
+  const { t } = useLang();
+  const [form, setForm] = useState<ListText>({ title: list?.title ?? `Топ-15 игроков ${year} года`, lead: list?.lead ?? "", intro: list?.intro ?? "", outro: list?.outro ?? "", size: list?.size ?? 15 });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError("");
+    saveList(year, form).then(onSaved).catch((err) => setError(err.message)).finally(() => setBusy(false));
+  };
+  return (
+    <form className="top-form" onSubmit={submit}>
+      <label>{t("Title", "Заголовок")}<input value={form.title} maxLength={120} required onChange={(e) => setForm({ ...form, title: e.target.value })} /></label>
+      <label>{t("Line under the title", "Подводка под заголовком")}<textarea rows={2} value={form.lead} maxLength={600} onChange={(e) => setForm({ ...form, lead: e.target.value })} /></label>
+      <label>{t("Introduction (a blank line starts a paragraph)", "Вступление (пустая строка — новый абзац)")}<textarea rows={6} value={form.intro} onChange={(e) => setForm({ ...form, intro: e.target.value })} /></label>
+      <label>{t("Ending, after the 1st place (optional)", "Заключение после 1-го места (необязательно)")}<textarea rows={3} value={form.outro} onChange={(e) => setForm({ ...form, outro: e.target.value })} /></label>
+      <label className="top-narrow">{t("Places", "Мест")}<input type="number" min={TOGETHER} max={50} value={form.size} onChange={(e) => setForm({ ...form, size: Number(e.target.value) })} /></label>
+      <div className="top-actions"><button className="top-btn" disabled={busy}>{list ? t("Save", "Сохранить") : t("Create the list", "Создать рейтинг")}</button>{error && <span className="top-error">{error}</span>}</div>
+    </form>
+  );
+}
+
+function EntryForm({ year, place, initial, players, onSaved, onClose }: {
+  year: number; place: number; initial: EntryText; players: Map<string, string>; onSaved: (l: TopList) => void; onClose: () => void;
+}) {
+  const { t } = useLang();
+  const [form, setForm] = useState<EntryText>(initial);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const set = (patch: Partial<EntryText>) => setForm((f) => ({ ...f, ...patch }));
+  const stats = [0, 1, 2, 3].map((i) => form.stats[i] ?? { value: "", label: "" });
+  const setStat = (i: number, key: "value" | "label", v: string) => set({ stats: stats.map((s, k) => (k === i ? { ...s, [key]: v } : s)) });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError("");
+    // The player's page by the name typed; the one it had when the name is unchanged and the site's players didn't load
+    const name = form.player_name.trim();
+    const id = players.get(name.toLowerCase()) ?? (name === initial.player_name ? initial.player_id : null);
+    saveEntry(year, place, { ...form, player_id: id, stats: stats.filter((s) => s.value.trim()) })
+      .then((l) => { onSaved(l); onClose(); }).catch((err) => setError(err.message)).finally(() => setBusy(false));
+  };
+  const remove = () => {
+    if (!window.confirm(t(`Delete place ${place}?`, `Удалить ${place}-е место?`))) return;
+    deleteEntry(year, place).then((l) => { onSaved(l); onClose(); }).catch((err) => setError(err.message));
+  };
+  const linked = players.has(form.player_name.trim().toLowerCase()) || (form.player_name.trim() === initial.player_name && initial.player_id != null);
+  return (
+    <form className="top-form top-entry-form" onSubmit={submit}>
+      <h3>{t(`Place ${place}`, `${place}-е место`)}</h3>
+      <label>{t("Player", "Игрок")}
+        <input list="top-players" value={form.player_name} required maxLength={60} onChange={(e) => set({ player_name: e.target.value })} />
+        <small>{form.player_name.trim() ? (linked ? t("Linked to the player's page", "Ссылка на страницу игрока будет") : t("No such player on the site: shown without a link", "Такого игрока на сайте нет: будет без ссылки")) : ""}</small>
+      </label>
+      <label>{t("Verdict (one line under the name)", "Вердикт (строка под ником)")}<input value={form.verdict} maxLength={300} onChange={(e) => set({ verdict: e.target.value })} /></label>
+      <fieldset><legend>{t("Four figures", "Четыре цифры")}</legend>
+        <div className="top-stat-inputs">
+          {stats.map((s, i) => (
+            <div key={i}>
+              <input placeholder={t("10", "10")} value={s.value} maxLength={40} aria-label={t(`Figure ${i + 1}`, `Цифра ${i + 1}`)} onChange={(e) => setStat(i, "value", e.target.value)} />
+              <input placeholder={t("titles", "титулов")} value={s.label} maxLength={80} aria-label={t(`Caption ${i + 1}`, `Подпись ${i + 1}`)} onChange={(e) => setStat(i, "label", e.target.value)} />
+            </div>
+          ))}
+        </div>
+      </fieldset>
+      <label>{t("Text (a blank line starts a paragraph)", "Текст (пустая строка — новый абзац)")}<textarea rows={8} value={form.body} onChange={(e) => set({ body: e.target.value })} /></label>
+      <div className="top-two">
+        <label>{t("Box 1 title", "Заголовок блока 1")}<input placeholder={t("Why not higher", "Почему не выше")} value={form.up_title} maxLength={80} onChange={(e) => set({ up_title: e.target.value })} />
+          <textarea rows={3} value={form.up_text} onChange={(e) => set({ up_text: e.target.value })} /></label>
+        <label>{t("Box 2 title", "Заголовок блока 2")}<input placeholder={t("Why not lower", "Почему не ниже")} value={form.down_title} maxLength={80} onChange={(e) => set({ down_title: e.target.value })} />
+          <textarea rows={3} value={form.down_text} onChange={(e) => set({ down_text: e.target.value })} /></label>
+      </div>
+      <label>{t("Aside (optional)", "Врезка (необязательно)")}<input placeholder={t("A close call.", "Спорный момент.")} value={form.note_title} maxLength={120} onChange={(e) => set({ note_title: e.target.value })} />
+        <textarea rows={3} value={form.note} onChange={(e) => set({ note: e.target.value })} /></label>
+      <div className="top-actions">
+        <button className="top-btn" disabled={busy}>{t("Save", "Сохранить")}</button>
+        <button type="button" className="top-btn is-quiet" onClick={onClose}>{t("Cancel", "Отмена")}</button>
+        {initial.player_name && <button type="button" className="top-link is-danger" onClick={remove}>{t("Delete the place", "Удалить место")}</button>}
+        {error && <span className="top-error">{error}</span>}
+      </div>
+    </form>
+  );
+}
+
+// "2026-12-20T18:00" in the browser's time zone, for <input type="datetime-local">
+function localInput(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function PublishPanel({ list, onChange, onEdit }: { list: TopList; onChange: (l: TopList) => void; onEdit: (place: number) => void }) {
+  const { t } = useLang();
+  const when = useWhen();
+  const [error, setError] = useState("");
+  const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(18, 0, 0, 0);
+  const [start, setStart] = useState(localInput(tomorrow));
+  const [at, setAt] = useState<Record<string, string>>({});
+  const byPlace = new Map(list.entries.map((e) => [e.place, e]));
+  const run = (p: Promise<TopList>) => { setError(""); p.then(onChange).catch((err) => setError(err.message)); };
+  const top = Array.from({ length: Math.min(TOGETHER, list.size) }, (_, i) => i + 1);
+  const rows: { key: string; label: string; places: number[] }[] = [
+    ...Array.from({ length: list.size - top.length }, (_, i) => list.size - i).map((p) => ({ key: String(p), label: `${p}`, places: [p] })),
+    { key: "top", label: t(`Top ${top.length}`, `Топ-${top.length}`), places: top },
+  ];
+  const status = (places: number[]) => {
+    const es = places.map((p) => byPlace.get(p));
+    if (es.some((e) => !e)) return { text: t("Not written", "Не написано"), cls: "is-missing" };
+    const dates = es.map((e) => e!.publish_at);
+    if (dates.every((d) => d == null)) return { text: t("Draft", "Черновик"), cls: "" };
+    if (dates.some((d) => d == null)) return { text: t("Partly planned", "Частично запланировано"), cls: "is-planned" };
+    const d = dates[0]!;
+    return new Date(d) <= new Date() ? { text: `${t("Out", "Опубликовано")} ${when(d)}`, cls: "is-out" } : { text: `${t("Comes out", "Выйдет")} ${when(d)}`, cls: "is-planned" };
+  };
+  return (
+    <div className="top-publish">
+      <div className="top-schedule">
+        <label>{t("Reveal schedule from", "Расписание: первое место")}
+          <input type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+        <button type="button" className="top-btn" onClick={() => {
+          if (window.confirm(t("Set every place's date: one place a day from the last, the top five together on the last day?", "Расставить даты всем местам: по одному в день с последнего, топ-5 вместе в последний день?")))
+            run(schedule(list.year, new Date(start).toISOString()));
+        }}>{t("Plan every day", "Расставить по дням")}</button>
+        <small>{t(`Place ${list.size} on that day, then one a day up to the 6th, and the top five together the day after.`, `${list.size}-е место в этот день, затем по одному в день до 6-го, а на следующий день сразу топ-5.`)}</small>
+      </div>
+      <table className="top-table">
+        <thead><tr><th>{t("Place", "Место")}</th><th>{t("Player", "Игрок")}</th><th>{t("Status", "Статус")}</th><th>{t("Publish", "Публикация")}</th></tr></thead>
+        <tbody>
+          {rows.map((row) => {
+            const s = status(row.places);
+            const written = row.places.every((p) => byPlace.has(p));
+            return (
+              <tr key={row.key} className={row.key === "top" ? "is-top" : ""}>
+                <td><b>{row.label}</b></td>
+                <td>{row.places.map((p) => (
+                  <button key={p} type="button" className="top-link" onClick={() => onEdit(p)}>
+                    {row.places.length > 1 ? `${p}. ` : ""}{byPlace.get(p)?.player_name ?? t("write", "написать")}
+                  </button>
+                ))}</td>
+                <td><span className={`top-badge ${s.cls}`}>{s.text}</span></td>
+                <td>
+                  {written && (
+                    <div className="top-row-actions">
+                      <button type="button" className="top-btn is-small" onClick={() => {
+                        if (window.confirm(t("Publish it now?", "Опубликовать сейчас?"))) run(publish(list.year, row.places, null));
+                      }}>{t("Now", "Сейчас")}</button>
+                      <input type="datetime-local" aria-label={t("When", "Когда")} value={at[row.key] ?? ""} onChange={(e) => setAt({ ...at, [row.key]: e.target.value })} />
+                      <button type="button" className="top-btn is-small is-quiet" disabled={!at[row.key]}
+                        onClick={() => run(publish(list.year, row.places, new Date(at[row.key]).toISOString()))}>{t("Plan", "Запланировать")}</button>
+                      {row.places.some((p) => byPlace.get(p)?.publish_at) && (
+                        <button type="button" className="top-link is-danger" onClick={() => run(publish(list.year, row.places, null, true))}>{t("Unpublish", "Снять")}</button>
+                      )}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {error && <p className="top-error">{error}</p>}
+    </div>
+  );
+}
+
+// Fills the list from JSON (e.g. an article written elsewhere): { "list": {title, lead, intro, size}, "entries": [{place, player_name, …}] }
+function ImportPanel({ year, onChange }: { year: number; onChange: (l: TopList) => void }) {
+  const { t } = useLang();
+  const [text, setText] = useState("");
+  const [state, setState] = useState("");
+  const run = async () => {
+    try {
+      const data = JSON.parse(text) as { list?: ListText; entries?: (Partial<EntryText> & { place: number })[] };
+      let last: TopList | null = null;
+      if (data.list) last = await saveList(year, data.list);
+      for (const e of data.entries ?? []) {
+        setState(t(`Place ${e.place}…`, `Место ${e.place}…`));
+        last = await saveEntry(year, e.place, { ...EMPTY_ENTRY, ...e, stats: e.stats ?? [] });
+      }
+      if (last) onChange(last);
+      setText("");
+      setState(t("Done: everything came in as drafts.", "Готово: всё загружено черновиками."));
+    } catch (err) {
+      setState(err instanceof Error ? err.message : String(err));
+    }
+  };
+  return (
+    <details className="top-import">
+      <summary>{t("Import from JSON", "Импорт из JSON")}</summary>
+      <p className="top-hint">{t("Places come in as drafts and replace the ones with the same number.", "Места загружаются черновиками и заменяют места с теми же номерами.")} {"{ \"list\": {\"title\", \"lead\", \"intro\", \"outro\", \"size\"}, \"entries\": [{\"place\", \"player_name\", \"verdict\", \"stats\": [{\"value\", \"label\"}], \"body\", \"up_title\", \"up_text\", \"down_title\", \"down_text\", \"note_title\", \"note\"}] }"}</p>
+      <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} aria-label="JSON" />
+      <div className="top-actions"><button type="button" className="top-btn" disabled={!text.trim()} onClick={run}>{t("Import", "Загрузить")}</button><span className="top-hint">{state}</span></div>
+    </details>
+  );
+}
+
+function Editor({ list, year, onChange }: { list: TopList | null; year: number; onChange: (l: TopList) => void }) {
+  const { t } = useLang();
+  const [editing, setEditing] = useState<number | null>(null);
+  const [players, setPlayers] = useState<Map<string, string>>(new Map());
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    listPlayers(ctrl.signal).then((rows) => {
+      const m = new Map<string, string>();
+      for (const p of rows) { m.set(p.name.toLowerCase(), p.id); for (const o of p.other_names ?? []) if (!m.has(o.toLowerCase())) m.set(o.toLowerCase(), p.id); }
+      setPlayers(m); setNames(rows.map((p) => p.name));
+    }).catch(() => {});
+    return () => ctrl.abort();
+  }, []);
+  const current = editing != null ? list?.entries.find((e) => e.place === editing) : undefined;
+  return (
+    <section className="top-editor" id="editor">
+      <h2>{t("Editor", "Редактор")} <small>{t("only you see this", "видите только вы")}</small></h2>
+      <datalist id="top-players">{names.map((n) => <option key={n} value={n} />)}</datalist>
+      <details open={!list}><summary>{t("The list", "Рейтинг")}</summary><ListForm list={list} year={year} onSaved={onChange} /></details>
+      {list && (
+        <>
+          {editing != null && (
+            <EntryForm key={editing} year={year} place={editing} players={players} initial={current ?? EMPTY_ENTRY} onSaved={onChange} onClose={() => setEditing(null)} />
+          )}
+          <PublishPanel list={list} onChange={onChange} onEdit={(p) => { setEditing(p); setTimeout(() => document.getElementById("editor")?.scrollIntoView({ behavior: "smooth" }), 0); }} />
+          <ImportPanel year={year} onChange={onChange} />
+        </>
+      )}
+    </section>
+  );
+}
+
+export function TopPage() {
+  const { year = "" } = useParams();
+  const { t } = useLang();
+  const when = useWhen();
+  const { user, ready } = useAuth();
+  const boss = user?.role === "super_admin";
+  const [list, setList] = useState<TopList | null>(null);
+  const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!ready) return;
+    const ctrl = new AbortController();
+    setLoaded(false);
+    readList(year, ctrl.signal).then((l) => { setList(l); setError(""); }).catch((err) => { if (!ctrl.signal.aborted) { setList(null); setError(err.message); } })
+      .finally(() => { if (!ctrl.signal.aborted) setLoaded(true); });
+    return () => ctrl.abort();
+  }, [year, ready, boss]);
+
+  const shown = useMemo(() => [...(list?.entries ?? [])].sort((a, b) => b.place - a.place), [list]);
+  const byPlace = new Map(shown.map((e) => [e.place, e]));
+  const now = new Date();
+  const isOut = (e: Entry) => e.publish_at != null && new Date(e.publish_at) <= now;
+  const yearNum = Number(year);
+
+  if (!loaded) return <Frame><p className="top-hint top-pad">{t("Loading…", "Загрузка…")}</p></Frame>;
+  return (
+    <Frame>
+      {list ? (
+        <>
+          <header className="top-hero">
+            <p className="top-kicker">{t(`GITV · ${list.year} season`, `GITV · сезон ${list.year}`)}</p>
+            <h1>{list.title}</h1>
+            {list.lead && <p className="top-lead">{list.lead}</p>}
+            <ol className="top-board">
+              {Array.from({ length: list.size }, (_, i) => i + 1).map((p) => {
+                const e = byPlace.get(p);
+                return (
+                  <li key={p} className={`${p <= TOGETHER ? "is-top" : ""}${e && !isOut(e) ? " is-hidden" : ""}`}>
+                    <b>{p}</b>
+                    {e && (isOut(e) || list.editable) ? <a href={`#place-${p}`}>{e.player_name}</a> : <span>?</span>}
+                  </li>
+                );
+              })}
+            </ol>
+            {list.next_at && <p className="top-next">{t("Next place comes out", "Следующее место откроется")} {when(list.next_at)}</p>}
+          </header>
+          {boss && <Editor list={list} year={list.year} onChange={setList} />}
+          {list.intro && <div className="top-intro"><Paragraphs text={list.intro} /></div>}
+          <div className="top-entries">
+            {shown.map((e) => <EntryView key={e.place} entry={e} editable={list.editable} />)}
+            {shown.length === 0 && <p className="top-hint top-pad">{t("No place is written yet.", "Ни одно место ещё не написано.")}</p>}
+          </div>
+          {list.outro && (byPlace.get(1) && (isOut(byPlace.get(1)!) || list.editable)) && <div className="top-intro top-outro"><Paragraphs text={list.outro} /></div>}
+        </>
+      ) : boss && Number.isInteger(yearNum) ? (
+        <>
+          <header className="top-hero"><h1>{t(`Top players of ${year}`, `Топ игроков ${year} года`)}</h1><p className="top-lead">{t("There is no list for this year yet. Create it below.", "Рейтинга за этот год пока нет. Создайте его ниже.")}</p></header>
+          <Editor list={null} year={yearNum} onChange={setList} />
+        </>
+      ) : (
+        <p className="top-hint top-pad">{error || t("Nothing here yet.", "Здесь пока ничего нет.")}</p>
+      )}
+    </Frame>
+  );
+}

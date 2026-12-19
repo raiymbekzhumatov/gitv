@@ -17,6 +17,11 @@ RU = {
     "Only event organizers and admins can edit players.": "Редактировать игроков могут только организаторы и админы.",
     "Only event organizers and admins can fill in results.": "Заполнять результаты могут только организаторы и админы.",
     "Only a super admin can do this.": "Это может сделать только супер-админ.",
+    # The year's top players (routers/top_players.py)
+    "No such list.": "Такого рейтинга нет.",
+    "The list has fewer places.": "В рейтинге меньше мест.",
+    "Remove the places past the list's size first.": "Сначала удалите места за пределами нового размера.",
+    "The top five come out together: pick all five.": "Топ-5 публикуется только целиком: выберите все пять мест.",
     "Sign-up expired. Start again with Discord.": "Время регистрации истекло. Начните заново через Discord.",
     "This Discord account already has a GITV profile. Sign in instead.": "У этого Discord-аккаунта уже есть профиль GITV. Просто войдите.",
     "This nickname is taken.": "Этот ник занят.",
@@ -132,6 +137,7 @@ RU_PATTERNS = [
     (re.compile(r"Too many requests\. Try again in (\d+) min\."), r"Слишком много запросов. Попробуйте через \1 мин."),
     (re.compile(r"Ask for at most (\d+) days\."), r"Можно запросить не больше \1 дн."),
     (re.compile(r"Pick a time from today up to (\d+) days ahead\."), r"Выберите время от сегодня и до \1 дн. вперёд."),
+    (re.compile(r"Write these places first: (.+)\."), r"Сначала напишите эти места: \1."),
     (re.compile(r"No player with id or nickname (.+)\."), r"Нет игрока с id или ником \1."),
     (
         re.compile(r"(.+) is several players \((.+)\); give the id instead\."),

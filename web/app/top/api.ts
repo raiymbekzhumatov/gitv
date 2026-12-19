@@ -1,0 +1,65 @@
+// A year's best players (api/app/routers/top_players.py): a super admin writes the list and its places and reveals
+// them one by one; everyone else gets only the places that are out.
+
+import { getJson } from "../api";
+import { authRequest } from "../auth/client";
+
+export type Stat = { value: string; label: string };
+
+export type EntryText = {
+  player_id: string | null; player_name: string; verdict: string; stats: Stat[]; body: string;
+  up_title: string; up_text: string; down_title: string; down_text: string; note_title: string; note: string;
+};
+
+// publish_at: when it comes (or came) out; null: a draft, which only a super admin sees
+export type Entry = EntryText & { place: number; publish_at: string | null; updated_at: string };
+
+// outro: shown after the first place
+export type ListText = { title: string; lead: string; intro: string; outro: string; size: number };
+
+// editable: a super admin's view, drafts included. next_at: when the next place comes out (not whose it is).
+export type TopList = ListText & { year: number; entries: Entry[]; next_at: string | null; editable: boolean };
+
+export type ListSummary = { year: number; title: string; size: number; revealed: number };
+
+export const TOGETHER = 5; // the top five come out together
+
+export function readList(year: string, signal?: AbortSignal) {
+  return getJson<TopList>(`/api/v1/top-players/${encodeURIComponent(year)}`, { signal, notFound: ["Nothing here yet.", "Здесь пока ничего нет."] });
+}
+
+export function listYears(signal?: AbortSignal) {
+  return getJson<ListSummary[]>("/api/v1/top-players", { signal });
+}
+
+export function saveList(year: number, data: ListText) {
+  return authRequest<TopList>("PUT", `/top-players/${year}`, data);
+}
+
+export function saveEntry(year: number, place: number, data: EntryText) {
+  return authRequest<TopList>("PUT", `/top-players/${year}/places/${place}`, data);
+}
+
+export function deleteEntry(year: number, place: number) {
+  return authRequest<TopList>("DELETE", `/top-players/${year}/places/${place}`);
+}
+
+// at: an ISO time, or null for now; unpublish: back to drafts
+export function publish(year: number, places: number[], at: string | null, unpublish = false) {
+  return authRequest<TopList>("POST", `/top-players/${year}/publish`, { places, at, unpublish });
+}
+
+// The last place at start, a place a day up to the 6th, then the top five together the day after.
+export function schedule(year: number, start: string) {
+  return authRequest<TopList>("POST", `/top-players/${year}/schedule`, { start });
+}
+
+// Players of the site, for tying a place to a player's page: name -> id
+export function listPlayers(signal?: AbortSignal) {
+  return getJson<{ id: string; name: string; other_names?: string[] }[]>("/api/v1/players", { signal });
+}
+
+export const EMPTY_ENTRY: EntryText = {
+  player_id: null, player_name: "", verdict: "", stats: [], body: "",
+  up_title: "", up_text: "", down_title: "", down_text: "", note_title: "", note: "",
+};

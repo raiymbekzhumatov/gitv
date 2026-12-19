@@ -30,6 +30,7 @@ export default [
   route("games/high-low", "routes/games.high-low.tsx"),
   route("privacy", "routes/privacy.tsx"),
   route("stream-api", "routes/stream-api.tsx"),
+  route("top/:year", "routes/top.tsx"),
   route("robots.txt", "routes/robots[.]txt.ts"),
   route("sitemap.xml", "routes/sitemap[.]xml.ts"),
   // Last: every other address is the 404 page.

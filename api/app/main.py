@@ -32,6 +32,7 @@ from .routers import (
     stream_api,
     stream_names,
     stygian,
+    top_players,
     tournaments,
     users,
 )
@@ -176,6 +177,7 @@ app.include_router(abyss.router, prefix=settings.api_prefix)
 app.include_router(stygian.router, prefix=settings.api_prefix)
 app.include_router(stream_api.router, prefix=settings.api_prefix)
 app.include_router(stream_names.router, prefix=settings.api_prefix)
+app.include_router(top_players.router, prefix=settings.api_prefix)
 
 # Spiral Abyss and Stygian Onslaught pictures from alioth.wiki (services/abyss.py, stygian.py): game assets only.
 ABYSS_ASSETS.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,117 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.database import get_session
+from app.main import app
+from app.models import Role, User
+from app.security import create_access_token
+
+
+def client_for(session, role: Role | None) -> TestClient:
+    app.dependency_overrides[get_session] = lambda: session
+    if role is None:
+        return TestClient(app)
+    user = User(nickname=f"u-{role.value}", discord_id=role.value, role=role)
+    session.add(user)
+    session.commit()
+    token = create_access_token({"sub": str(user.id), "role": user.role.value})
+    return TestClient(app, headers={"Authorization": f"Bearer {token}"})
+
+
+@pytest.fixture
+def boss(session):
+    yield client_for(session, Role.super_admin)
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def admin(session):
+    yield client_for(session, Role.admin)
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def guest(session):
+    yield client_for(session, None)
+    app.dependency_overrides.clear()
+
+
+def entry(name: str) -> dict:
+    return {
+        "player_name": name,
+        "player_id": f"id-{name}",
+        "verdict": f"{name} had a year",
+        "stats": [{"value": "10", "label": "titles"}, {"value": "", "label": "dropped"}],
+        "body": "First paragraph.\n\nSecond one.",
+        "up_text": "Lost to the leader.",
+    }
+
+
+def write_list(client: TestClient, size: int = 15) -> None:
+    assert (
+        client.put("/api/v1/top-players/2026", json={"title": "Top 2026", "intro": "Why", "size": size}).status_code
+        == 200
+    )
+    for place in range(1, size + 1):
+        assert client.put(f"/api/v1/top-players/2026/places/{place}", json=entry(f"p{place}")).status_code == 200
+
+
+def test_only_a_super_admin_writes(admin, guest):
+    for client in (admin, guest):
+        assert client.put("/api/v1/top-players/2026", json={"title": "Top"}).status_code in (401, 403)
+
+
+def test_drafts_stay_hidden_until_published(boss, guest):
+    write_list(boss)
+    assert guest.get("/api/v1/top-players/2026").status_code == 404
+    assert guest.get("/api/v1/top-players").json() == []
+    mine = boss.get("/api/v1/top-players/2026").json()
+    assert mine["editable"] and len(mine["entries"]) == 15
+    assert mine["entries"][0]["stats"] == [{"value": "10", "label": "titles"}]  # an empty figure is dropped
+
+    boss.post("/api/v1/top-players/2026/publish", json={"places": [15]})
+    later = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    boss.post("/api/v1/top-players/2026/publish", json={"places": [14], "at": later})
+    seen = guest.get("/api/v1/top-players/2026").json()
+    assert [e["place"] for e in seen["entries"]] == [15]
+    assert not seen["editable"] and seen["title"] == "Top 2026"
+    assert seen["next_at"].startswith(later[:16])
+    assert "p14" not in str(seen)  # who is next isn't told
+    assert guest.get("/api/v1/top-players").json()[0]["revealed"] == 1
+
+    boss.post("/api/v1/top-players/2026/publish", json={"places": [15], "unpublish": True})
+    assert guest.get("/api/v1/top-players/2026").status_code == 404
+
+
+def test_the_top_five_come_out_together(boss, guest):
+    write_list(boss)
+    one = boss.post("/api/v1/top-players/2026/publish", json={"places": [1]})
+    assert one.status_code == 422
+    assert boss.post("/api/v1/top-players/2026/publish", json={"places": [1, 2, 3, 4, 5]}).status_code == 200
+    assert [e["place"] for e in guest.get("/api/v1/top-players/2026").json()["entries"]] == [1, 2, 3, 4, 5]
+
+
+def test_the_schedule_reveals_a_place_a_day_and_the_top_five_last(boss):
+    write_list(boss)
+    start = datetime(2026, 12, 20, 15, 0, tzinfo=UTC)
+    rows = boss.post("/api/v1/top-players/2026/schedule", json={"start": start.isoformat()}).json()["entries"]
+    days = {e["place"]: (datetime.fromisoformat(e["publish_at"]) - start).days for e in rows}
+    assert days[15] == 0 and days[14] == 1 and days[6] == 9
+    assert {days[p] for p in range(1, 6)} == {10}
+
+
+def test_the_schedule_needs_every_place(boss):
+    boss.put("/api/v1/top-players/2026", json={"title": "Top", "size": 15})
+    boss.put("/api/v1/top-players/2026/places/15", json=entry("last"))
+    answer = boss.post("/api/v1/top-players/2026/schedule", json={"start": "2026-12-20T15:00:00Z"})
+    assert answer.status_code == 422 and "1, 2, 3" in answer.json()["detail"]
+
+
+def test_places_fit_the_list(boss):
+    boss.put("/api/v1/top-players/2026", json={"title": "Top", "size": 10})
+    assert boss.put("/api/v1/top-players/2026/places/11", json=entry("x")).status_code == 422
+    boss.put("/api/v1/top-players/2026/places/10", json=entry("x"))
+    assert boss.put("/api/v1/top-players/2026", json={"title": "Top", "size": 8}).status_code == 422
+    assert boss.delete("/api/v1/top-players/2026/places/10").json()["entries"] == []

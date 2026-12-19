@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime
 from enum import StrEnum
 
-from sqlalchemy import event, text
+from sqlalchemy import UniqueConstraint, event, text
 from sqlmodel import Field, SQLModel
 
 # Letters, digits, underscores and periods: the same characters Discord usernames use.
@@ -901,3 +901,41 @@ class HighLowGame(SQLModel, table=True):
     deadline: datetime | None = None  # until when the round's pick counts
     started_at: datetime
     finished_at: datetime | None = Field(default=None, index=True)
+
+
+class TopList(SQLModel, table=True):
+    """A year's list of its best players (/top/{year}), written by a super admin (routers/top_players.py): a title, a
+    line under it and an introduction, and its places (TopEntry), revealed one by one."""
+
+    year: int = Field(primary_key=True)
+    size: int = 15  # places 1..size
+    title: str
+    lead: str = ""  # the line under the title
+    intro: str = ""  # plain text; a blank line starts a new paragraph
+    outro: str = ""  # after the first place, the same way
+    updated_at: datetime
+
+
+class TopEntry(SQLModel, table=True):
+    """One place of a year's list (TopList): the player and what is written about them. Nobody but a super admin sees
+    it before publish_at, which a super admin sets (now, at a time, or by the reveal schedule)."""
+
+    __table_args__ = (UniqueConstraint("year", "place"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    year: int = Field(index=True)
+    place: int
+    player_id: str | None = None  # the player's id on the site, for a link to their page
+    player_name: str
+    verdict: str = ""  # one line under the name
+    stats: str = "[]"  # JSON [[value, label], ...], at most four figures
+    body: str = ""  # plain text; a blank line starts a new paragraph
+    # Two short boxes, "why not higher" and "why not lower" unless titled otherwise
+    up_title: str = ""
+    up_text: str = ""
+    down_title: str = ""
+    down_text: str = ""
+    note_title: str = ""  # a highlighted aside, e.g. on a close call with a neighbour
+    note: str = ""
+    publish_at: datetime | None = Field(default=None, index=True)
+    updated_at: datetime
