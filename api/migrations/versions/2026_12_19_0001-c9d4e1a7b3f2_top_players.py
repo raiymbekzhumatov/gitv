@@ -33,6 +33,7 @@ def upgrade() -> None:
         sa.Column('lead_en', sqlmodel.sql.sqltypes.AutoString(), nullable=False),
         sa.Column('intro_en', sqlmodel.sql.sqltypes.AutoString(), nullable=False),
         sa.Column('outro_en', sqlmodel.sql.sqltypes.AutoString(), nullable=False),
+        sa.Column('public', sa.Boolean(), nullable=False),
         sa.Column('updated_at', sa.DateTime(), nullable=False),
         sa.PrimaryKeyConstraint('year'),
     )

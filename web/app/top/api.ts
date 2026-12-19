@@ -24,7 +24,8 @@ export type ListText = {
 };
 
 // editable: a super admin's view, drafts included. next_at: when the next place comes out (not whose it is).
-export type TopList = ListText & { year: number; entries: Entry[]; next_at: string | null; editable: boolean };
+// public: open to readers; false: nobody but a super admin sees the list at all (page, home card, menu)
+export type TopList = ListText & { year: number; entries: Entry[]; next_at: string | null; editable: boolean; public: boolean };
 
 export type ListSummary = { year: number; title: string; title_en: string; size: number; revealed: number };
 
@@ -64,6 +65,11 @@ export function deleteEntry(year: number, place: number) {
 // at: an ISO time, or null for now; unpublish: back to drafts
 export function publish(year: number, places: number[], at: string | null, unpublish = false) {
   return authRequest<TopList>("POST", `/top-players/${year}/publish`, { places, at, unpublish });
+}
+
+// Opens the list to readers, or hides it from everyone but a super admin again
+export function setVisibility(year: number, open: boolean) {
+  return authRequest<TopList>("POST", `/top-players/${year}/visibility`, { public: open });
 }
 
 // The last place at start, a place a day up to the 6th, then the top five together the day after.

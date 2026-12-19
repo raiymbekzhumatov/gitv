@@ -918,6 +918,9 @@ class TopList(SQLModel, table=True):
     lead_en: str = ""
     intro_en: str = ""
     outro_en: str = ""
+    # Shown to anyone but a super admin only once a super admin opens it (the page, the home card, the menu); until
+    # then, and after it's hidden again, the places' dates still run but nobody else sees anything
+    public: bool = False
     updated_at: datetime
 
 

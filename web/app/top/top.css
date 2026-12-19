@@ -153,3 +153,10 @@
 .top-tabs { display: inline-flex; width: max-content; border: 1px solid var(--gitv-border); border-radius: 7px; overflow: hidden; }
 .top-tab { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border: 0; background: transparent; color: var(--gitv-muted); cursor: pointer; }
 .top-tab.is-on { background: var(--gitv-accent-strong); color: #fff; }
+
+/* The list's visibility, for the super admin */
+.top-hero-tools { flex-wrap: wrap; align-items: center; }
+.top-visibility { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: rgb(239 106 106 / .14); color: var(--gitv-loss); }
+.top-visibility.is-public { background: rgb(74 222 128 / .12); color: var(--gitv-win); }
+.top-chip.is-primary { background: var(--gitv-accent-strong); border-color: var(--gitv-accent-strong); color: #fff; }
+.top-hidden-note { margin: 18px 24px 0; padding: 12px 14px; border-radius: 8px; border: 1px dashed var(--gitv-border-muted); color: var(--gitv-text-soft); font-size: 14px; }

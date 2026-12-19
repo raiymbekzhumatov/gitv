@@ -56,6 +56,7 @@ def write_list(client: TestClient, size: int = 15) -> None:
     )
     for place in range(1, size + 1):
         assert client.put(f"/api/v1/top-players/2026/places/{place}", json=entry(f"p{place}")).status_code == 200
+    assert client.post("/api/v1/top-players/2026/visibility", json={"public": True}).status_code == 200
 
 
 def test_only_a_super_admin_writes(admin, guest):
@@ -168,5 +169,21 @@ def test_texts_in_english_are_kept_beside_the_russian(boss):
     assert place["verdict_en"] == "A year" and place["body_en"] == "In English."
     assert place["stats"] == [{"value": "10", "label": "титулов", "label_en": "titles"}]
     boss.post("/api/v1/top-players/2026/publish", json={"places": [15]})
+    boss.post("/api/v1/top-players/2026/visibility", json={"public": True})
     card = boss.get("/api/v1/top-players/latest").json()
     assert card["title_en"] == "Top 15" and card["places"][0]["verdict_en"] == "A year"
+
+
+def test_a_hidden_list_shows_nothing_to_anyone_but_a_super_admin(boss, guest, admin):
+    write_list(boss)
+    boss.post("/api/v1/top-players/2026/publish", json={"places": [15, 14]})
+    assert len(guest.get("/api/v1/top-players/2026").json()["entries"]) == 2
+    hidden = boss.post("/api/v1/top-players/2026/visibility", json={"public": False}).json()
+    assert hidden["public"] is False and len(hidden["entries"]) == 15  # the super admin still sees it all
+    for client in (guest, admin):
+        assert client.get("/api/v1/top-players/2026").status_code == 404
+        assert client.get("/api/v1/top-players/latest").json() is None
+        assert client.get("/api/v1/top-players").json() == []
+    assert admin.post("/api/v1/top-players/2026/visibility", json={"public": True}).status_code == 403
+    boss.post("/api/v1/top-players/2026/visibility", json={"public": True})
+    assert [p["place"] for p in guest.get("/api/v1/top-players/latest").json()["places"]] == [14, 15]

@@ -5,7 +5,7 @@ import { Brand } from "../components/Brand";
 import { useAuth } from "../auth/useCurrentUser";
 import { useLang, type Lang } from "../i18n";
 import {
-  deleteEntry, EMPTY_ENTRY, listPlayers, publish, readList, saveEntry, saveList, schedule, TOGETHER, untilText, medal, inLang, TEXT_KEYS, type TextKey,
+  deleteEntry, EMPTY_ENTRY, listPlayers, publish, readList, saveEntry, saveList, schedule, setVisibility, TOGETHER, untilText, medal, inLang, TEXT_KEYS, type TextKey,
   type Entry, type EntryText, type ListText, type TopList,
 } from "./api";
 import { TrophyIcon } from "./TrophyIcon";
@@ -359,9 +359,10 @@ function Editor({ list, year, onChange, editing, setEditing }: {
 
 // What everyone sees: only the places out (the super admin's "as readers see it")
 function asReaders(list: TopList, now: number): TopList {
-  const entries = list.entries.filter((e) => e.publish_at != null && new Date(e.publish_at).getTime() <= now);
+  // A hidden list shows readers nothing at all
+  const entries = list.public ? list.entries.filter((e) => e.publish_at != null && new Date(e.publish_at).getTime() <= now) : [];
   const upcoming = list.entries.map((e) => e.publish_at).filter((d): d is string => d != null && new Date(d).getTime() > now).sort();
-  return { ...list, entries, next_at: upcoming[0] ?? null, editable: false };
+  return { ...list, entries, next_at: list.public ? upcoming[0] ?? null : null, editable: false };
 }
 
 export function TopPage({ initial }: { initial: TopList | null }) {
@@ -422,6 +423,12 @@ export function TopPage({ initial }: { initial: TopList | null }) {
               <p className="top-kicker"><TrophyIcon size={15} />{t(`GITV Awards · ${list.year} season`, `GITV Awards · сезон ${list.year}`)}</p>
               {list.editable && (
                 <div className="top-hero-tools">
+                  <span className={`top-visibility${list.public ? " is-public" : ""}`}>{list.public ? t("Open to everyone", "Открыто всем") : t("Hidden: only you see it", "Скрыто: видите только вы")}</span>
+                  <button type="button" className={`top-chip${list.public ? "" : " is-primary"}`} onClick={() => {
+                    const open = !list.public;
+                    if (!window.confirm(open ? t("Open the Top 15 to everyone: the page, the home card and the menu?", "Открыть «Топ-15» для всех: страницу, карточку на главной и пункт меню?") : t("Hide the Top 15 from everyone but you?", "Скрыть «Топ-15» от всех, кроме вас?"))) return;
+                    setVisibility(list.year, open).then(setList).catch((err) => window.alert(err.message));
+                  }}>{list.public ? t("Hide", "Скрыть") : t("Publish", "Опубликовать")}</button>
                   <button type="button" className={`top-chip${readerView ? " is-on" : ""}`} aria-pressed={readerView} onClick={() => setReaderView((v) => !v)}>{t("As readers see it", "Как видят все")}</button>
                   {!readerView && <button type="button" className={`top-chip${editorOpen ? " is-on" : ""}`} aria-pressed={editorOpen} onClick={() => setEditorOpen((v) => !v)}>{t("Editor", "Редактор")}</button>}
                 </div>
@@ -455,6 +462,7 @@ export function TopPage({ initial }: { initial: TopList | null }) {
               </p>
             )}
           </header>
+          {list.editable && readerView && !list.public && <p className="top-hidden-note">{t("The section is hidden: readers see no page, no home card and no menu item. Press \"Publish\" to open it.", "Раздел скрыт: читатели не видят ни страницы, ни карточки на главной, ни пункта меню. Нажмите «Опубликовать», чтобы открыть.")}</p>}
           {list.editable && !readerView && editorOpen && <Editor list={list} year={list.year} onChange={setList} editing={editing} setEditing={setEditing} />}
           {inLang(view.intro, view.intro_en, lang) && <div className="top-intro"><Paragraphs text={inLang(view.intro, view.intro_en, lang)} /></div>}
           <div className="top-entries">

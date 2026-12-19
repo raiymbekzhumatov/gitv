@@ -83,6 +83,11 @@ class ListOut(ListIn):
     entries: list[EntryOut]  # by place; for anyone but a super admin only the places that are out
     next_at: datetime | None  # when the next place comes out, if one is set to
     editable: bool  # a super admin: everything is here, drafts included
+    public: bool  # open to readers; False: only a super admin sees the list at all
+
+
+class VisibilityIn(BaseModel):
+    public: bool
 
 
 class ListSummary(BaseModel):
@@ -169,7 +174,7 @@ def shown(session: SessionDep, year: int, editor: bool) -> ListOut:
     row = the_list(session, year)
     now = datetime.now(UTC)
     rows = entries(session, year)
-    out = [r for r in rows if editor or is_out(r, now)]
+    out = [r for r in rows if editor or (row.public and is_out(r, now))]
     if not out and not editor:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such list.")
     upcoming = [aware(r.publish_at) for r in rows if r.publish_at is not None and not is_out(r, now)]
@@ -187,6 +192,7 @@ def shown(session: SessionDep, year: int, editor: bool) -> ListOut:
         entries=[entry_out(r) for r in out],
         next_at=min(upcoming, default=None),
         editable=editor,
+        public=row.public,
     )
 
 
@@ -197,7 +203,7 @@ def list_years(session: SessionDep, user: Annotated[User | None, Depends(get_opt
     now = datetime.now(UTC)
     found = []
     for row in session.exec(select(TopList).order_by(TopList.year.desc())):
-        revealed = sum(is_out(e, now) for e in entries(session, row.year))
+        revealed = sum(is_out(e, now) for e in entries(session, row.year)) if row.public or editor else 0
         if revealed or editor:
             found.append(
                 ListSummary(year=row.year, title=row.title, title_en=row.title_en, size=row.size, revealed=revealed)
@@ -209,7 +215,7 @@ def list_years(session: SessionDep, user: Annotated[User | None, Depends(get_opt
 def latest(session: SessionDep):
     """The newest list with a place out, as everyone sees it (drafts never, whoever asks); None while none is out."""
     now = datetime.now(UTC)
-    for row in session.exec(select(TopList).order_by(TopList.year.desc())):
+    for row in session.exec(select(TopList).order_by(TopList.year.desc()).where(TopList.public)):
         rows = entries(session, row.year)
         out = [e for e in rows if is_out(e, now)]
         if not out:
@@ -348,5 +354,18 @@ def schedule(year: Year, data: ScheduleIn, session: SessionDep, _: Annotated[Use
         day = row.size - max(place, TOGETHER)
         entry.publish_at = start + timedelta(days=day)
         session.add(entry)
+    session.commit()
+    return shown(session, year, True)
+
+
+@router.post("/{year}/visibility", response_model=ListOut)
+def set_visibility(
+    year: Year, data: VisibilityIn, session: SessionDep, _: Annotated[User, Depends(get_current_super_admin)]
+):
+    """Opens the list to readers or hides it again from everyone but a super admin (the places' dates stay)."""
+    row = the_list(session, year)
+    row.public = data.public
+    row.updated_at = datetime.now(UTC)
+    session.add(row)
     session.commit()
     return shown(session, year, True)
