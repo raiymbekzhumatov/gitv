@@ -138,3 +138,15 @@ def test_the_home_card_shows_only_what_is_out(boss, guest):
     assert [p["place"] for p in card["places"]] == [14, 15]
     assert card["size"] == 15 and card["next_at"].startswith(later[:16])
     assert "p13" not in str(card)
+
+
+def test_a_time_with_an_offset_is_kept_as_the_same_moment(boss):
+    write_list(boss)
+    rows = boss.post(
+        "/api/v1/top-players/2026/publish", json={"places": [13], "at": "2026-12-22T18:00:00+03:00"}
+    ).json()["entries"]
+    at = next(datetime.fromisoformat(e["publish_at"]) for e in rows if e["place"] == 13)
+    assert at == datetime(2026, 12, 22, 15, 0, tzinfo=UTC)
+    rows = boss.post("/api/v1/top-players/2026/schedule", json={"start": "2026-12-20T18:00:00+03:00"}).json()["entries"]
+    at = next(datetime.fromisoformat(e["publish_at"]) for e in rows if e["place"] == 15)
+    assert at == datetime(2026, 12, 20, 15, 0, tzinfo=UTC)

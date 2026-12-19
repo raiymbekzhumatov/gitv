@@ -102,10 +102,11 @@ class ScheduleIn(BaseModel):
 
 
 def aware(moment: datetime | None) -> datetime | None:
-    """SQLite gives times back without a zone; they are stored in UTC."""
-    if moment is None or moment.tzinfo is not None:
-        return moment
-    return moment.replace(tzinfo=UTC)
+    """A time in UTC. SQLite keeps times without a zone (dropping, not converting, an offset), so every time is turned
+    into UTC before it's stored, and one read back without a zone is UTC."""
+    if moment is None:
+        return None
+    return moment.astimezone(UTC) if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
 def is_out(entry: TopEntry, now: datetime) -> bool:

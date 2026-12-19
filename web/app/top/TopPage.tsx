@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { Navbar } from "../components/Navbar";
 import { Brand } from "../components/Brand";
@@ -303,7 +303,10 @@ function Editor({ list, year, onChange }: { list: TopList | null; year: number; 
     <section className="top-editor" id="editor">
       <h2>{t("Editor", "Редактор")} <small>{t("only you see this", "видите только вы")}</small></h2>
       <datalist id="top-players">{names.map((n) => <option key={n} value={n} />)}</datalist>
-      <details open={!list}><summary>{t("The list", "Рейтинг")}</summary><ListForm list={list} year={year} onSaved={onChange} /></details>
+      <details open={!list}><summary>{t("The list", "Рейтинг")}</summary>
+        {/* Keyed by what is saved, so the form never holds values older than the list (after an import, say) */}
+        <ListForm key={JSON.stringify([list?.title, list?.lead, list?.intro, list?.outro, list?.size])} list={list} year={year} onSaved={onChange} />
+      </details>
       {list && (
         <>
           {editing != null && (
@@ -346,9 +349,14 @@ export function TopPage({ initial }: { initial: TopList | null }) {
       .finally(() => { if (!ctrl.signal.aborted) setLoaded(true); });
     return () => ctrl.abort();
   }, [year, ready, boss, initial]);
-  // The next place came out while the page was open: fetch it
+  // The next place came out while the page was open: fetch it, at most once a minute (a clock running ahead of the
+  // server's would otherwise ask again at every render until the server agrees)
+  const lastAsked = useRef(0);
   useEffect(() => {
-    if (list && !list.editable && list.next_at && new Date(list.next_at).getTime() <= now) readList(year).then(setList).catch(() => {});
+    if (!list || list.editable || !list.next_at || new Date(list.next_at).getTime() > Date.now()) return;
+    if (Date.now() - lastAsked.current < 60_000) return;
+    lastAsked.current = Date.now();
+    readList(year).then(setList).catch(() => {});
   }, [now, list, year]);
 
   const view = list && (readerView || !list.editable) ? (list.editable ? asReaders(list, now) : list) : list;
