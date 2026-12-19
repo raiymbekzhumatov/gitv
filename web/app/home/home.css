@@ -353,10 +353,10 @@
 /* The year's best players as they come out (TopPlayersCard): gold for the top five */
 .home-top { overflow: hidden; border-color: rgb(245 197 66 / .35); }
 .home-top-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 12px 8px; text-decoration: none;
-  background: linear-gradient(120deg, rgb(245 197 66 / .22), rgb(37 99 235 / .12) 70%, transparent); }
+  background: rgb(245 197 66 / .1); }
 .home-top-kicker { font-family: var(--gitv-font-display); font-weight: 800; font-size: 15px; color: var(--gitv-gold); letter-spacing: .01em; }
 .home-top-count { color: var(--gitv-text-soft); font-size: 11px; white-space: nowrap; }
-.home-top-track { display: flex; gap: 2px; padding: 0 12px 8px; background: linear-gradient(120deg, rgb(245 197 66 / .22), rgb(37 99 235 / .12) 70%, transparent); }
+.home-top-track { display: flex; gap: 2px; padding: 0 12px 8px; background: rgb(245 197 66 / .1); }
 .home-top-track i { flex: 1; height: 4px; border-radius: 2px; background: var(--gitv-border); }
 .home-top-track i.is-out { background: var(--gitv-accent); }
 .home-top-track i.is-out.is-gold { background: var(--gitv-gold); }

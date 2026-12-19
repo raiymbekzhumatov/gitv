@@ -3,15 +3,7 @@
 .top-hint { color: var(--gitv-muted); font-size: 13px; }
 .top-error { color: var(--gitv-loss); font-size: 13px; }
 
-.top-hero { position: relative; overflow: hidden; padding: 30px 24px 26px; border-bottom: 1px solid var(--gitv-border);
-  background:
-    radial-gradient(ellipse 55% 90% at 100% 0, rgb(245 197 66 / .16), transparent 65%),
-    radial-gradient(ellipse 60% 110% at 0 100%, rgb(37 99 235 / .22), transparent 70%),
-    var(--gitv-surface); }
-.top-hero::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .35;
-  background-image: linear-gradient(var(--gitv-border) 1px, transparent 1px), linear-gradient(90deg, var(--gitv-border) 1px, transparent 1px);
-  background-size: 44px 44px; mask-image: linear-gradient(180deg, rgb(0 0 0 / .5), transparent 70%); }
-.top-hero > * { position: relative; z-index: 1; }
+.top-hero { padding: 30px 24px 26px; border-bottom: 1px solid var(--gitv-border); border-top: 3px solid var(--gitv-gold); background: var(--gitv-surface); }
 .top-hero-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .top-kicker { margin: 0; color: var(--gitv-gold); font-weight: 600; font-size: 13px; letter-spacing: .02em; }
 .top-hero-tools { display: flex; gap: 6px; }
@@ -23,11 +15,11 @@
 .top-progress { display: flex; align-items: center; gap: 12px; margin: 22px 0 0; font-size: 13px; color: var(--gitv-muted); }
 .top-progress span { white-space: nowrap; }
 .top-progress-bar { flex: 1; max-width: 360px; height: 6px; border-radius: 3px; background: var(--gitv-surface-2); overflow: hidden; }
-.top-progress-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--gitv-accent), var(--gitv-gold)); }
+.top-progress-bar i { display: block; height: 100%; border-radius: 3px; background: var(--gitv-gold); }
 
 .top-board { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
 .top-board li { position: relative; min-width: 0; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--gitv-border); background: rgb(15 23 42 / .7); }
-.top-board li.is-out { background: linear-gradient(160deg, var(--gitv-surface-2), var(--gitv-surface)); border-color: var(--gitv-border-muted); }
+.top-board li.is-out { background: var(--gitv-surface-2); border-color: var(--gitv-border-muted); }
 .top-board li.is-out.is-top { border-color: rgb(245 197 66 / .55); box-shadow: inset 0 0 0 1px rgb(245 197 66 / .15), 0 6px 18px -10px rgb(245 197 66 / .6); }
 .top-board li.is-hidden { border-style: dashed; }
 .top-board li.is-next { border-color: var(--gitv-accent); border-style: solid; }
@@ -56,13 +48,13 @@
 .top-entry { position: relative; padding: 22px 22px 10px; border-radius: 12px; border: 1px solid var(--gitv-border); background: var(--gitv-surface);
   scroll-margin-top: 16px; overflow: hidden; }
 .top-entry::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--gitv-accent); opacity: .8; }
-.top-entry.is-top::before { background: linear-gradient(90deg, var(--gitv-gold), #ffe9a3, var(--gitv-gold)); opacity: 1; }
-.top-entry.is-top { border-color: rgb(245 197 66 / .35); background: radial-gradient(ellipse 60% 80% at 100% 0, rgb(245 197 66 / .07), transparent 70%), var(--gitv-surface); }
+.top-entry.is-top::before { background: var(--gitv-gold); opacity: 1; }
+.top-entry.is-top { border-color: rgb(245 197 66 / .35); }
 .top-entry.is-draft { border-style: dashed; opacity: .82; }
 .top-entry-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 20px; align-items: center; }
 .top-entry-num { min-width: 1.1em; font-family: var(--gitv-font-display); font-weight: 800; font-size: clamp(52px, 7.5vw, 76px); line-height: .85; text-align: center;
   color: var(--gitv-accent); }
-.top-entry.is-top .top-entry-num { background: linear-gradient(180deg, #ffe9a3, var(--gitv-gold) 55%, #b8860b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.top-entry.is-top .top-entry-num { color: var(--gitv-gold); }
 .top-entry-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-family: var(--gitv-font-display); font-weight: 800;
   font-size: clamp(24px, 3.6vw, 34px); line-height: 1.1; overflow-wrap: anywhere; }
 .top-entry-name a { color: inherit; text-decoration: none; }
