@@ -8,6 +8,7 @@ import {
   deleteEntry, EMPTY_ENTRY, listPlayers, publish, readList, saveEntry, saveList, schedule, TOGETHER, untilText,
   type Entry, type EntryText, type ListText, type TopList,
 } from "./api";
+import { TrophyIcon } from "./TrophyIcon";
 import "./top.css";
 
 // A year's best players (/top/:year), HLTV style: a countdown from the last place to the first, each with what was
@@ -376,7 +377,7 @@ export function TopPage({ initial }: { initial: TopList | null }) {
         <>
           <header className="top-hero">
             <div className="top-hero-bar">
-              <p className="top-kicker">{t(`GITV Awards · ${list.year} season`, `GITV Awards · сезон ${list.year}`)}</p>
+              <p className="top-kicker"><TrophyIcon size={15} />{t(`GITV Awards · ${list.year} season`, `GITV Awards · сезон ${list.year}`)}</p>
               {list.editable && (
                 <div className="top-hero-tools">
                   <button type="button" className={`top-chip${readerView ? " is-on" : ""}`} aria-pressed={readerView} onClick={() => setReaderView((v) => !v)}>{t("As readers see it", "Как видят все")}</button>

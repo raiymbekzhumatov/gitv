@@ -20,6 +20,7 @@ import { Nick } from "../components/PlayerNick";
 import { HighLowIcon } from "../games/HighLowIcon";
 import type { HomeInitial } from "../routes/home";
 import { fetchLatest, TOGETHER, untilText, type Latest } from "../top/api";
+import { TrophyIcon } from "../top/TrophyIcon";
 
 const CHAMPIONS = 5;
 const ARTICLES = 5;
@@ -285,15 +286,15 @@ function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
   return (
     <Card className="home-top">
       <Link to={`/top/${top.year}`} className="home-top-head">
-        <span className="home-top-kicker">{t(`Top ${top.size} · ${top.year}`, `Топ-${top.size} · ${top.year}`)}</span>
+        <span className="home-top-kicker"><TrophyIcon />{t(`Top ${top.size} · ${top.year}`, `Топ-${top.size} · ${top.year}`)}</span>
         <span className="home-top-count">{t(`${top.places.length} of ${top.size} out`, `Открыто ${top.places.length} из ${top.size}`)}</span>
       </Link>
       <div className="home-top-track" aria-hidden="true">
-        {Array.from({ length: top.size }, (_, i) => top.size - i).map((p) => <i key={p} className={`${out.has(p) ? "is-out" : ""}${p <= TOGETHER ? " is-gold" : ""}`} />)}
+        {Array.from({ length: top.size }, (_, i) => top.size - i).map((p) => <i key={p} className={`${out.has(p) ? "is-out" : ""}`} />)}
       </div>
       {newest.slice(0, TOP_ROWS).map((p, i) => (
         <div className={`gitv-row home-top-row${i === 0 ? " is-newest" : ""}`} key={p.place}>
-          <b className={`home-top-num${p.place <= TOGETHER ? " is-gold" : ""}`}>{p.place}</b>
+          <b className={`home-top-num${p.place <= TOGETHER ? " is-top" : ""}`}>{p.place}</b>
           <span className="gitv-champion-text">
             <span className="gitv-champion-name">
               {p.player_id ? <Link to={`/player/${p.player_id}`} className="gitv-row-link"><Nick id={p.player_id} name={p.player_name} /></Link> : <span>{p.player_name}</span>}
@@ -306,7 +307,7 @@ function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
       {newest.length > TOP_ROWS && <div className="gitv-row"><small>{t(`and ${newest.length - TOP_ROWS} more`, `и ещё ${newest.length - TOP_ROWS}`)}</small></div>}
       {top.next_at && (
         <div className="home-top-next" title={new Date(top.next_at).toLocaleString(locale)}>
-          <span>{nextLabel}</span><b>{t("in", "через")} {untilText(top.next_at, now, t)}</b>
+          <span><i className="home-top-dot" aria-hidden="true" />{nextLabel}</span><b>{t("in", "через")} {untilText(top.next_at, now, t)}</b>
         </div>
       )}
       <div className="gitv-foot"><Link to={`/top/${top.year}`} className="gitv-row-link">{t("Read the countdown →", "Читать рейтинг →")}</Link></div>

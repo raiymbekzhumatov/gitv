@@ -350,20 +350,24 @@
 .gitv-recent-tournament { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-icon { flex: none; display: block; }
 
-/* The year's best players as they come out (TopPlayersCard): gold for the top five */
-.home-top { overflow: hidden; border-color: rgb(245 197 66 / .35); }
-.home-top-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 12px 8px; text-decoration: none;
-  background: rgb(245 197 66 / .1); }
-.home-top-kicker { font-family: var(--gitv-font-display); font-weight: 800; font-size: 15px; color: var(--gitv-gold); letter-spacing: .01em; }
-.home-top-count { color: var(--gitv-text-soft); font-size: 11px; white-space: nowrap; }
-.home-top-track { display: flex; gap: 2px; padding: 0 12px 8px; background: rgb(245 197 66 / .1); }
-.home-top-track i { flex: 1; height: 4px; border-radius: 2px; background: var(--gitv-border); }
-.home-top-track i.is-out { background: var(--gitv-accent); }
-.home-top-track i.is-out.is-gold { background: var(--gitv-gold); }
-.home-top-row { align-items: center; }
-.home-top-row.is-newest { background: rgb(245 197 66 / .06); }
-.home-top-num { min-width: 1.6em; font-family: var(--gitv-font-display); font-weight: 800; font-size: 17px; line-height: 1; color: var(--gitv-accent); text-align: center; }
-.home-top-num.is-gold { color: var(--gitv-gold); }
-.home-top-new { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--gitv-gold); color: #1a1406; font-size: 10px; font-weight: 700; text-transform: lowercase; }
+/* The year's best players as they come out (TopPlayersCard). It stands out by form, not color: the display font in
+   its title, a thin cup in the site's accent, a breathing dot by the countdown; the top five in white, the rest muted. */
+.home-top { overflow: hidden; }
+.home-top-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 8px; text-decoration: none; }
+.home-top-kicker { display: inline-flex; align-items: center; gap: 7px; font-family: var(--gitv-font-display); font-weight: 800; font-size: 16px; color: var(--gitv-text); letter-spacing: .01em; }
+.home-top-kicker .top-trophy { color: var(--gitv-accent); flex: none; }
+.home-top-count { color: var(--gitv-muted); font-size: 11px; white-space: nowrap; }
+.home-top-track { display: flex; gap: 2px; padding: 0 12px 10px; }
+.home-top-track i { flex: 1; height: 3px; border-radius: 2px; background: var(--gitv-border); }
+.home-top-track i.is-out { background: var(--gitv-text-soft); }
+.home-top-row { align-items: center; border-left: 2px solid transparent; }
+.home-top-row.is-newest { border-left-color: var(--gitv-accent); }
+.home-top-num { min-width: 1.6em; font-family: var(--gitv-font-display); font-weight: 800; font-size: 17px; line-height: 1; color: var(--gitv-muted); text-align: center; }
+.home-top-num.is-top { color: var(--gitv-text); }
+.home-top-new { margin-left: 6px; padding: 0 5px; border: 1px solid var(--gitv-accent); border-radius: 4px; color: var(--gitv-accent); font-size: 10px; font-weight: 600; line-height: 15px; }
 .home-top-next { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px dashed var(--gitv-border); font-size: 12px; color: var(--gitv-muted); }
+.home-top-next span { display: inline-flex; align-items: center; gap: 6px; }
 .home-top-next b { color: var(--gitv-text); font-weight: 600; white-space: nowrap; }
+.home-top-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gitv-accent); }
+@media (prefers-reduced-motion: no-preference) { .home-top-dot { animation: home-top-breathe 2.4s ease-in-out infinite; } }
+@keyframes home-top-breathe { 50% { opacity: .25; } }
