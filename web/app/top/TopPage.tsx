@@ -5,7 +5,7 @@ import { Brand } from "../components/Brand";
 import { useAuth } from "../auth/useCurrentUser";
 import { useLang } from "../i18n";
 import {
-  deleteEntry, EMPTY_ENTRY, listPlayers, publish, readList, saveEntry, saveList, schedule, TOGETHER,
+  deleteEntry, EMPTY_ENTRY, listPlayers, publish, readList, saveEntry, saveList, schedule, TOGETHER, untilText,
   type Entry, type EntryText, type ListText, type TopList,
 } from "./api";
 import "./top.css";
@@ -38,34 +38,45 @@ function useWhen() {
   return (iso: string) => new Date(iso).toLocaleString(locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 }
 
-function EntryView({ entry, editable }: { entry: Entry; editable: boolean }) {
+// Renders the page again every so often, for the countdown and for places coming out while it's open. The time
+// itself is read at each render: a place published a second ago is out at once.
+function useTicker(ms = 30_000) {
+  const [, setTick] = useState(0);
+  useEffect(() => { const id = window.setInterval(() => setTick((n) => n + 1), ms); return () => window.clearInterval(id); }, [ms]);
+}
+
+function EntryView({ entry, editable, now }: { entry: Entry; editable: boolean; now: number }) {
   const { t } = useLang();
   const when = useWhen();
-  const out = entry.publish_at != null && new Date(entry.publish_at) <= new Date();
+  const at = entry.publish_at ? new Date(entry.publish_at).getTime() : null;
+  const out = at != null && at <= now;
+  const fresh = out && now - at! < 24 * 3600 * 1000;
   return (
-    <article className={`top-entry${entry.place <= TOGETHER ? " is-top" : ""}`} id={`place-${entry.place}`}>
+    <article className={`top-entry${entry.place <= TOGETHER ? " is-top" : ""}${out ? "" : " is-draft"}`} id={`place-${entry.place}`}>
       <div className="top-entry-head">
-        <div className="top-entry-num">{entry.place}</div>
-        <div>
+        <div className="top-entry-num" aria-label={t(`Place ${entry.place}`, `${entry.place}-е место`)}>{entry.place}</div>
+        <div className="top-entry-who">
           <h2 className="top-entry-name">
             {entry.player_id ? <Link to={`/player/${encodeURIComponent(entry.player_id)}`}>{entry.player_name}</Link> : entry.player_name}
+            {fresh && <span className="top-new">{t("new", "новое")}</span>}
           </h2>
           {entry.verdict && <div className="top-entry-verdict">{entry.verdict}</div>}
-          {editable && (
-            <div className="top-entry-status">
-              <span className={`top-badge${out ? " is-out" : entry.publish_at ? " is-planned" : ""}`}>
-                {out ? t("Out", "Опубликовано") : entry.publish_at ? `${t("Comes out", "Выйдет")} ${when(entry.publish_at)}` : t("Draft", "Черновик")}
+          <div className="top-entry-status">
+            {out && <span className="top-entry-date">{t("Out", "Открыто")} {when(entry.publish_at!)}</span>}
+            {editable && !out && (
+              <span className={`top-badge${entry.publish_at ? " is-planned" : ""}`}>
+                {entry.publish_at ? `${t("Comes out", "Выйдет")} ${when(entry.publish_at)}` : t("Draft", "Черновик")}
               </span>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
       {entry.stats.length > 0 && (
         <div className="top-stats">
-          {entry.stats.map((s, i) => <div key={i}><b>{s.value}</b>{s.label}</div>)}
+          {entry.stats.map((s, i) => <div key={i}><b>{s.value}</b><span>{s.label}</span></div>)}
         </div>
       )}
-      <Paragraphs text={entry.body} />
+      <div className="top-entry-body"><Paragraphs text={entry.body} /></div>
       {(entry.up_text || entry.down_text) && (
         <div className="top-why">
           {entry.up_text && <div><b>{entry.up_title || t("Why not higher", "Почему не выше")}</b>{entry.up_text}</div>}
@@ -306,59 +317,100 @@ function Editor({ list, year, onChange }: { list: TopList | null; year: number; 
   );
 }
 
-export function TopPage() {
+// What everyone sees: only the places out (the super admin's "as readers see it")
+function asReaders(list: TopList, now: number): TopList {
+  const entries = list.entries.filter((e) => e.publish_at != null && new Date(e.publish_at).getTime() <= now);
+  const upcoming = list.entries.map((e) => e.publish_at).filter((d): d is string => d != null && new Date(d).getTime() > now).sort();
+  return { ...list, entries, next_at: upcoming[0] ?? null, editable: false };
+}
+
+export function TopPage({ initial }: { initial: TopList | null }) {
   const { year = "" } = useParams();
   const { t } = useLang();
   const when = useWhen();
+  useTicker();
+  const now = Date.now();
   const { user, ready } = useAuth();
   const boss = user?.role === "super_admin";
-  const [list, setList] = useState<TopList | null>(null);
+  // The server's first render is the public list (or nothing), so readers never see "Loading…"
+  const [list, setList] = useState<TopList | null>(initial);
   const [error, setError] = useState("");
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(initial != null);
+  const [readerView, setReaderView] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(true);
   useEffect(() => {
     if (!ready) return;
+    if (initial && !boss) { setLoaded(true); return; }
     const ctrl = new AbortController();
-    setLoaded(false);
     readList(year, ctrl.signal).then((l) => { setList(l); setError(""); }).catch((err) => { if (!ctrl.signal.aborted) { setList(null); setError(err.message); } })
       .finally(() => { if (!ctrl.signal.aborted) setLoaded(true); });
     return () => ctrl.abort();
-  }, [year, ready, boss]);
+  }, [year, ready, boss, initial]);
+  // The next place came out while the page was open: fetch it
+  useEffect(() => {
+    if (list && !list.editable && list.next_at && new Date(list.next_at).getTime() <= now) readList(year).then(setList).catch(() => {});
+  }, [now, list, year]);
 
-  const shown = useMemo(() => [...(list?.entries ?? [])].sort((a, b) => b.place - a.place), [list]);
+  const view = list && (readerView || !list.editable) ? (list.editable ? asReaders(list, now) : list) : list;
+  // The newest place out first (the lowest number): a reader coming back each day finds it on top, and once all are
+  // out the page reads from the first place down.
+  const shown = useMemo(() => [...(view?.entries ?? [])].sort((a, b) => a.place - b.place), [view]);
   const byPlace = new Map(shown.map((e) => [e.place, e]));
-  const now = new Date();
-  const isOut = (e: Entry) => e.publish_at != null && new Date(e.publish_at) <= now;
+  const isOut = (e: Entry) => e.publish_at != null && new Date(e.publish_at).getTime() <= now;
   const yearNum = Number(year);
+  const outCount = shown.filter(isOut).length;
+  const nextPlace = view ? Array.from({ length: view.size }, (_, i) => view.size - i).find((p) => !byPlace.get(p) || !isOut(byPlace.get(p)!)) : undefined;
 
   if (!loaded) return <Frame><p className="top-hint top-pad">{t("Loading…", "Загрузка…")}</p></Frame>;
   return (
     <Frame>
-      {list ? (
+      {list && view ? (
         <>
           <header className="top-hero">
-            <p className="top-kicker">{t(`GITV · ${list.year} season`, `GITV · сезон ${list.year}`)}</p>
-            <h1>{list.title}</h1>
-            {list.lead && <p className="top-lead">{list.lead}</p>}
+            <div className="top-hero-bar">
+              <p className="top-kicker">{t(`GITV Awards · ${list.year} season`, `GITV Awards · сезон ${list.year}`)}</p>
+              {list.editable && (
+                <div className="top-hero-tools">
+                  <button type="button" className={`top-chip${readerView ? " is-on" : ""}`} aria-pressed={readerView} onClick={() => setReaderView((v) => !v)}>{t("As readers see it", "Как видят все")}</button>
+                  {!readerView && <button type="button" className={`top-chip${editorOpen ? " is-on" : ""}`} aria-pressed={editorOpen} onClick={() => setEditorOpen((v) => !v)}>{t("Editor", "Редактор")}</button>}
+                </div>
+              )}
+            </div>
+            <h1>{view.title}</h1>
+            {view.lead && <p className="top-lead">{view.lead}</p>}
+            <div className="top-progress">
+              <span>{t(`${outCount} of ${view.size} places out`, `Открыто ${outCount} из ${view.size}`)}</span>
+              <div className="top-progress-bar" aria-hidden="true"><i style={{ width: `${(outCount / view.size) * 100}%` }} /></div>
+            </div>
             <ol className="top-board">
-              {Array.from({ length: list.size }, (_, i) => i + 1).map((p) => {
+              {Array.from({ length: view.size }, (_, i) => i + 1).map((p) => {
                 const e = byPlace.get(p);
+                const out = e != null && isOut(e);
+                const next = p === nextPlace || (nextPlace != null && nextPlace <= TOGETHER && p <= TOGETHER);
                 return (
-                  <li key={p} className={`${p <= TOGETHER ? "is-top" : ""}${e && !isOut(e) ? " is-hidden" : ""}`}>
+                  <li key={p} className={`${p <= TOGETHER ? "is-top" : ""}${out ? " is-out" : " is-hidden"}${next && view.next_at ? " is-next" : ""}`}>
                     <b>{p}</b>
-                    {e && (isOut(e) || list.editable) ? <a href={`#place-${p}`}>{e.player_name}</a> : <span>?</span>}
+                    {e && (out || view.editable) ? <a href={`#place-${p}`}>{e.player_name}</a> : <span aria-label={t("Not out yet", "Ещё не открыто")}>?</span>}
                   </li>
                 );
               })}
             </ol>
-            {list.next_at && <p className="top-next">{t("Next place comes out", "Следующее место откроется")} {when(list.next_at)}</p>}
+            {view.next_at && (
+              <p className="top-next">
+                <span className="top-next-dot" aria-hidden="true" />
+                {nextPlace != null && nextPlace <= TOGETHER ? t(`The top ${TOGETHER} come out`, `Топ-${TOGETHER} откроется`) : t(`Place ${nextPlace} comes out`, `${nextPlace}-е место откроется`)}
+                {" "}<b>{t("in", "через")} {untilText(view.next_at, now, t)}</b>
+                <span className="top-next-date"> · {when(view.next_at)}</span>
+              </p>
+            )}
           </header>
-          {boss && <Editor list={list} year={list.year} onChange={setList} />}
-          {list.intro && <div className="top-intro"><Paragraphs text={list.intro} /></div>}
+          {list.editable && !readerView && editorOpen && <Editor list={list} year={list.year} onChange={setList} />}
+          {view.intro && <div className="top-intro"><Paragraphs text={view.intro} /></div>}
           <div className="top-entries">
-            {shown.map((e) => <EntryView key={e.place} entry={e} editable={list.editable} />)}
+            {shown.map((e) => <EntryView key={e.place} entry={e} editable={view.editable} now={now} />)}
             {shown.length === 0 && <p className="top-hint top-pad">{t("No place is written yet.", "Ни одно место ещё не написано.")}</p>}
           </div>
-          {list.outro && (byPlace.get(1) && (isOut(byPlace.get(1)!) || list.editable)) && <div className="top-intro top-outro"><Paragraphs text={list.outro} /></div>}
+          {view.outro && byPlace.get(1) && (isOut(byPlace.get(1)!) || view.editable) && <div className="top-intro top-outro"><Paragraphs text={view.outro} /></div>}
         </>
       ) : boss && Number.isInteger(yearNum) ? (
         <>

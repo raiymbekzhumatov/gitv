@@ -349,3 +349,21 @@
 .gitv-recent-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .gitv-recent-tournament { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-icon { flex: none; display: block; }
+
+/* The year's best players as they come out (TopPlayersCard): gold for the top five */
+.home-top { overflow: hidden; border-color: rgb(245 197 66 / .35); }
+.home-top-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 10px 12px 8px; text-decoration: none;
+  background: linear-gradient(120deg, rgb(245 197 66 / .22), rgb(37 99 235 / .12) 70%, transparent); }
+.home-top-kicker { font-family: var(--gitv-font-display); font-weight: 800; font-size: 15px; color: var(--gitv-gold); letter-spacing: .01em; }
+.home-top-count { color: var(--gitv-text-soft); font-size: 11px; white-space: nowrap; }
+.home-top-track { display: flex; gap: 2px; padding: 0 12px 8px; background: linear-gradient(120deg, rgb(245 197 66 / .22), rgb(37 99 235 / .12) 70%, transparent); }
+.home-top-track i { flex: 1; height: 4px; border-radius: 2px; background: var(--gitv-border); }
+.home-top-track i.is-out { background: var(--gitv-accent); }
+.home-top-track i.is-out.is-gold { background: var(--gitv-gold); }
+.home-top-row { align-items: center; }
+.home-top-row.is-newest { background: rgb(245 197 66 / .06); }
+.home-top-num { min-width: 1.6em; font-family: var(--gitv-font-display); font-weight: 800; font-size: 17px; line-height: 1; color: var(--gitv-accent); text-align: center; }
+.home-top-num.is-gold { color: var(--gitv-gold); }
+.home-top-new { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--gitv-gold); color: #1a1406; font-size: 10px; font-weight: 700; text-transform: lowercase; }
+.home-top-next { display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border-top: 1px dashed var(--gitv-border); font-size: 12px; color: var(--gitv-muted); }
+.home-top-next b { color: var(--gitv-text); font-weight: 600; white-space: nowrap; }

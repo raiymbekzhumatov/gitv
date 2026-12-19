@@ -19,6 +19,7 @@ import { useLang } from "../i18n";
 import { Nick } from "../components/PlayerNick";
 import { HighLowIcon } from "../games/HighLowIcon";
 import type { HomeInitial } from "../routes/home";
+import { fetchLatest, TOGETHER, untilText, type Latest } from "../top/api";
 
 const CHAMPIONS = 5;
 const ARTICLES = 5;
@@ -252,6 +253,63 @@ function Games() {
           <span>{t(...game.title)}</span>
         </Link>
       ))}
+    </Card>
+  );
+}
+
+// The year's best players as they come out (/top/:year): the places out, the newest first, and when the next one
+// comes out. Nothing while no list has a place out.
+const TOP_ROWS = 6;
+function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
+  const [top, setTop] = useState<Latest | null>(initial);
+  const [now, setNow] = useState(() => Date.now());
+  const { t, locale } = useLang();
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = () => fetchLatest(controller.signal).then(setTop).catch(() => {});
+    load();
+    const tick = window.setInterval(() => setNow(Date.now()), 30 * 1000);
+    const reload = window.setInterval(load, 5 * 60 * 1000);
+    return () => { controller.abort(); window.clearInterval(tick); window.clearInterval(reload); };
+  }, []);
+  // The next place out may have come out while the page was open
+  useEffect(() => {
+    if (top?.next_at && new Date(top.next_at).getTime() <= now) fetchLatest().then(setTop).catch(() => {});
+  }, [now, top?.next_at]);
+  if (!top || !top.places.length) return null;
+  const out = new Set(top.places.map((p) => p.place));
+  const newest = [...top.places].sort((a, b) => b.publish_at.localeCompare(a.publish_at) || a.place - b.place);
+  const fresh = (iso: string) => now - new Date(iso).getTime() < 24 * 3600 * 1000;
+  const nextPlace = Array.from({ length: top.size }, (_, i) => top.size - i).find((p) => !out.has(p));
+  const nextLabel = nextPlace == null ? "" : nextPlace <= TOGETHER ? t(`Top ${TOGETHER}`, `Топ-${TOGETHER}`) : t(`Place ${nextPlace}`, `${nextPlace}-е место`);
+  return (
+    <Card className="home-top">
+      <Link to={`/top/${top.year}`} className="home-top-head">
+        <span className="home-top-kicker">{t(`Top ${top.size} · ${top.year}`, `Топ-${top.size} · ${top.year}`)}</span>
+        <span className="home-top-count">{t(`${top.places.length} of ${top.size} out`, `Открыто ${top.places.length} из ${top.size}`)}</span>
+      </Link>
+      <div className="home-top-track" aria-hidden="true">
+        {Array.from({ length: top.size }, (_, i) => top.size - i).map((p) => <i key={p} className={`${out.has(p) ? "is-out" : ""}${p <= TOGETHER ? " is-gold" : ""}`} />)}
+      </div>
+      {newest.slice(0, TOP_ROWS).map((p, i) => (
+        <div className={`gitv-row home-top-row${i === 0 ? " is-newest" : ""}`} key={p.place}>
+          <b className={`home-top-num${p.place <= TOGETHER ? " is-gold" : ""}`}>{p.place}</b>
+          <span className="gitv-champion-text">
+            <span className="gitv-champion-name">
+              {p.player_id ? <Link to={`/player/${p.player_id}`} className="gitv-row-link"><Nick id={p.player_id} name={p.player_name} /></Link> : <span>{p.player_name}</span>}
+              {fresh(p.publish_at) && <span className="home-top-new">{t("new", "новое")}</span>}
+            </span>
+            {i === 0 && p.verdict && <small className="gitv-champion-tournament">{p.verdict}</small>}
+          </span>
+        </div>
+      ))}
+      {newest.length > TOP_ROWS && <div className="gitv-row"><small>{t(`and ${newest.length - TOP_ROWS} more`, `и ещё ${newest.length - TOP_ROWS}`)}</small></div>}
+      {top.next_at && (
+        <div className="home-top-next" title={new Date(top.next_at).toLocaleString(locale)}>
+          <span>{nextLabel}</span><b>{t("in", "через")} {untilText(top.next_at, now, t)}</b>
+        </div>
+      )}
+      <div className="gitv-foot"><Link to={`/top/${top.year}`} className="gitv-row-link">{t("Read the countdown →", "Читать рейтинг →")}</Link></div>
     </Card>
   );
 }
@@ -500,6 +558,7 @@ function HomeLayout({ initial }: { initial: HomeInitial }) {
             <NewsColumn initial={initial.news} />
           </main>
           <aside>
+            <TopPlayersCard initial={initial.top} />
             <TodaysMatches initial={initial.today} />
             <RecentMatches initial={initial.recentMatches} />
             <Articles initial={initial.articles} />

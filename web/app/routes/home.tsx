@@ -9,6 +9,7 @@ import type { LiveMatch, LiveTournament, MatchList, MatchSummary, PopularCharact
 import { localDay, type LiveStream, type ScheduledMatch, type StreamDay } from "../schedule/api";
 import type { FeaturedTournament } from "../tournament/api";
 import type { NewsItem } from "../news/api";
+import type { Latest } from "../top/api";
 
 export type HomeInitial = {
   topPick: TopPick | null;
@@ -20,6 +21,7 @@ export type HomeInitial = {
   recentMatches: MatchSummary[] | null;
   live: { tournaments: LiveTournament[] | null; matches: LiveMatch[] | null };
   champions: Champion[] | null;
+  top: Latest | null;
 };
 
 async function initial<T>(path: string): Promise<T | null> {
@@ -44,7 +46,7 @@ export function meta({ matches, location }: Route.MetaArgs) {
 export async function loader(): Promise<HomeInitial> {
   const [from, to] = localDay();
   const day = new URLSearchParams({ from: from.toISOString(), to: to.toISOString() });
-  const [topPick, featuredTournaments, popularCharacters, articles, news, todayMatches, todayStreams, onAir, recentPage, liveTournaments, liveMatches, champions] = await Promise.all([
+  const [topPick, featuredTournaments, popularCharacters, articles, news, todayMatches, todayStreams, onAir, recentPage, liveTournaments, liveMatches, champions, top] = await Promise.all([
     initial<TopPick | null>("/api/v1/matches/top-pick"),
     initial<FeaturedTournament[]>("/api/v1/tournaments/featured/all"),
     initial<PopularCharacters | null>("/api/v1/matches/popular-characters?limit=5&abyss=true"),
@@ -57,6 +59,7 @@ export async function loader(): Promise<HomeInitial> {
     initial<LiveTournament[]>("/api/v1/matches/live-tournaments"),
     initial<LiveMatch[]>("/api/v1/matches/live-matches"),
     initial<Champion[]>("/api/v1/players/champions?limit=5"),
+    initial<Latest | null>("/api/v1/top-players/latest"),
   ]);
   return {
     topPick,
@@ -68,6 +71,7 @@ export async function loader(): Promise<HomeInitial> {
     recentMatches: recentPage?.items ?? null,
     live: { tournaments: liveTournaments, matches: liveMatches },
     champions,
+    top,
   };
 }
 

@@ -115,3 +115,26 @@ def test_places_fit_the_list(boss):
     boss.put("/api/v1/top-players/2026/places/10", json=entry("x"))
     assert boss.put("/api/v1/top-players/2026", json={"title": "Top", "size": 8}).status_code == 422
     assert boss.delete("/api/v1/top-players/2026/places/10").json()["entries"] == []
+
+
+def test_the_schedule_keeps_what_is_out(boss):
+    write_list(boss)
+    boss.post("/api/v1/top-players/2026/publish", json={"places": [15]})
+    start = datetime.now(UTC) + timedelta(days=2)
+    rows = boss.post("/api/v1/top-players/2026/schedule", json={"start": start.isoformat()}).json()["entries"]
+    by = {e["place"]: datetime.fromisoformat(e["publish_at"]) for e in rows}
+    assert by[15] <= datetime.now(UTC)  # still out
+    assert (by[14] - start).days == 1
+
+
+def test_the_home_card_shows_only_what_is_out(boss, guest):
+    assert guest.get("/api/v1/top-players/latest").json() is None
+    write_list(boss)
+    assert boss.get("/api/v1/top-players/latest").json() is None  # drafts never, even for a super admin
+    boss.post("/api/v1/top-players/2026/publish", json={"places": [15, 14]})
+    later = (datetime.now(UTC) + timedelta(hours=5)).isoformat()
+    boss.post("/api/v1/top-players/2026/publish", json={"places": [13], "at": later})
+    card = guest.get("/api/v1/top-players/latest").json()
+    assert [p["place"] for p in card["places"]] == [14, 15]
+    assert card["size"] == 15 and card["next_at"].startswith(later[:16])
+    assert "p13" not in str(card)

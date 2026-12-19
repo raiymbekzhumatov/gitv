@@ -73,6 +73,24 @@ class ListSummary(BaseModel):
     revealed: int
 
 
+class Revealed(BaseModel):
+    place: int
+    player_id: str | None
+    player_name: str
+    verdict: str
+    publish_at: datetime
+
+
+class Latest(BaseModel):
+    """The newest list with a place out, in short: for the home page's card."""
+
+    year: int
+    title: str
+    size: int
+    places: list[Revealed]  # the places out, by place
+    next_at: datetime | None
+
+
 class PublishIn(BaseModel):
     places: list[int] = Field(min_length=1, max_length=50)
     at: datetime | None = None  # None: now
@@ -156,6 +174,35 @@ def list_years(session: SessionDep, user: Annotated[User | None, Depends(get_opt
         if revealed or editor:
             found.append(ListSummary(year=row.year, title=row.title, size=row.size, revealed=revealed))
     return found
+
+
+@router.get("/latest", response_model=Latest | None)
+def latest(session: SessionDep):
+    """The newest list with a place out, as everyone sees it (drafts never, whoever asks); None while none is out."""
+    now = datetime.now(UTC)
+    for row in session.exec(select(TopList).order_by(TopList.year.desc())):
+        rows = entries(session, row.year)
+        out = [e for e in rows if is_out(e, now)]
+        if not out:
+            continue
+        upcoming = [aware(e.publish_at) for e in rows if e.publish_at is not None and not is_out(e, now)]
+        return Latest(
+            year=row.year,
+            title=row.title,
+            size=row.size,
+            places=[
+                Revealed(
+                    place=e.place,
+                    player_id=e.player_id,
+                    player_name=e.player_name,
+                    verdict=e.verdict,
+                    publish_at=aware(e.publish_at),
+                )
+                for e in out
+            ],
+            next_at=min(upcoming, default=None),
+        )
+    return None
 
 
 @router.get("/{year}", response_model=ListOut)
@@ -249,7 +296,8 @@ def publish(year: Year, data: PublishIn, session: SessionDep, _: Annotated[User,
 @router.post("/{year}/schedule", response_model=ListOut)
 def schedule(year: Year, data: ScheduleIn, session: SessionDep, _: Annotated[User, Depends(get_current_super_admin)]):
     """The reveal schedule: the last place at start, each next one a day later down to the 6th, then the top five
-    together a day after that. Every place has to be written first."""
+    together a day after that. Every place has to be written first. Places already out keep their date: the schedule
+    never takes back what readers have seen."""
     row = the_list(session, year)
     found = {e.place: e for e in entries(session, year)}
     missing = [p for p in range(1, row.size + 1) if p not in found]
@@ -259,7 +307,10 @@ def schedule(year: Year, data: ScheduleIn, session: SessionDep, _: Annotated[Use
             detail=f"Write these places first: {', '.join(map(str, missing))}.",
         )
     start = aware(data.start)
+    now = datetime.now(UTC)
     for place, entry in found.items():
+        if is_out(entry, now):
+            continue
         day = row.size - max(place, TOGETHER)
         entry.publish_at = start + timedelta(days=day)
         session.add(entry)

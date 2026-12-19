@@ -63,3 +63,20 @@ export const EMPTY_ENTRY: EntryText = {
   player_id: null, player_name: "", verdict: "", stats: [], body: "",
   up_title: "", up_text: "", down_title: "", down_text: "", note_title: "", note: "",
 };
+
+// The home page's card: the newest list with a place out, as everyone sees it (null while none is out)
+export type Revealed = { place: number; player_id: string | null; player_name: string; verdict: string; publish_at: string };
+export type Latest = { year: number; title: string; size: number; places: Revealed[]; next_at: string | null };
+
+export function fetchLatest(signal?: AbortSignal) {
+  return getJson<Latest | null>("/api/v1/top-players/latest", { signal });
+}
+
+// "1 д 4 ч", "3 ч 12 мин", "45 мин": how long until a moment
+export function untilText(iso: string, now: number, t: (en: string, ru: string) => string): string {
+  const minutes = Math.max(0, Math.round((new Date(iso).getTime() - now) / 60000));
+  const d = Math.floor(minutes / 1440), h = Math.floor((minutes % 1440) / 60), m = minutes % 60;
+  if (d) return t(`${d}d ${h}h`, `${d} д ${h} ч`);
+  if (h) return t(`${h}h ${m}m`, `${h} ч ${m} мин`);
+  return t(`${m}m`, `${m} мин`);
+}
