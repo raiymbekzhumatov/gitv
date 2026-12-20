@@ -354,6 +354,33 @@ know yet is kept with its game and written in once the catalog has it, and the p
 character pool) are rebuilt after every change. A stage deleted on the data page stays deleted (`ignoredtournament`),
 and deleting it takes its forfeits and hand-set results with it.
 
+### genshin.nexus tournaments
+
+genshin.nexus (a Genshin draft and tournament site on zzz.nexus's engine) runs Stygian Onslaught tournaments. Nothing
+needs signing in: the reads are the ones its pages make for any visitor (`services/nexus.py`). The bracket is public,
+and a finished game's draft opens through its spectator key, which `GET /api/tournaments/<t>/spectate/<draft>` gives
+for each game of a match; `GET /api/drafts/<game>?DraftKey=<key>` then answers it.
+
+```bash
+venv/bin/python -m app.cli nexus-dump cmxg9948x0c2ajdvt1ngkmccc     # as the API answers, in nexus/<id>/
+venv/bin/python -m app.cli import-nexus                             # new finished matches of every nexus tournament
+venv/bin/python -m app.cli import-nexus --json nexus/cmxg9948x0c2ajdvt1ngkmccc   # a saved one, replacing its matches
+```
+
+The sync does the same each hour (`services/nexus_import.py`), gently: one request at a time, half a second apart,
+under the User-Agent `gitv.xyz-sync`; a finished game's draft is read once, and a finished tournament stored as
+finished isn't asked for again. Each tournament is `nexus-<id>`, organized by its nexus organization or creator. A
+finished bracket match is a match `nexus-<id>` (mode `onslaught`) with a game per draft: each player's time is the two
+bosses' times plus what their restarts cost (the draft system's `restartPenalties`, the first restart free), stored as
+two rooms; the eight picks (two squads) carry constellation, level, weapon and refinement, and both boxes are rosters.
+A game goes to the lower time; a series at 1:1 to nexus's winner (the lower total), set as `matchwinner` with source
+`genshin.nexus` where the site's rule says otherwise. A match decided without a game (a no-show) is a technical win
+(`livematchresult` set by `genshin.nexus`). Onslaught times aren't Abyss times: they stay out of every time statistic
+(`match_checks.times_count`), the Abyss's technical-defeat rules don't apply, and the match and tournament pages leave
+out the Abyss of their dates. Results, picks, bans, places and Elo count; the Elo class is `nexus`, weight 0.5 by
+default. Players are tied by nexus's display name, then their Discord name; characters and weapons by English name
+(the Traveler by element), and one the catalog doesn't know yet is written in once it has it.
+
 ### Draft links
 
 ```bash

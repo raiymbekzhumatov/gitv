@@ -620,7 +620,8 @@ def match_detail(session: Session, m: Match, snap: Snapshot | None = None) -> Ma
         winner_set_by=site_setter(set_by),
         organizer_id=tournament_organizer_id(session, m.tournament_id),
         games=games,
-        abyss_phase=phase_on(session, m.created_at.date()),
+        # An Onslaught match (genshin.nexus) wasn't played on the Abyss
+        abyss_phase=phase_on(session, m.created_at.date()) if m.mode != "onslaught" else None,
         removed_player=removed,
         cancelled_by=whole.set_by if whole else None,
         cancelled_games=[

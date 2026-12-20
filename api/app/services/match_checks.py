@@ -27,6 +27,7 @@ from sqlmodel import Session, select, text
 
 from ..models import Match, MatchDraft, MatchPick, MatchPlayer, TechnicalDefeat, Tournament
 from .aspig import PREFIX as ASPIG_PREFIX
+from .nexus import PREFIX as NEXUS_PREFIX
 
 # A time this many times below or above the tournament's median is reported as suspicious.
 FAST_RATIO = 0.4
@@ -123,7 +124,7 @@ def tidy_title(title: str) -> str:
 
 
 # The site's internal mode ids, shown under the names players use.
-MODE_LABELS = {"shiyu": "Abyss"}
+MODE_LABELS = {"shiyu": "Abyss", "onslaught": "Onslaught"}
 
 
 def mode_label(mode: str | None) -> str | None:
@@ -132,9 +133,10 @@ def mode_label(mode: str | None) -> str | None:
 
 def times_count(match_id: str) -> bool:
     """Whether a match's game times go into time statistics (averages, bests, medians). aspig.gg's don't: its rooms
-    run to 600 s and its times include the seconds lost to retries, so they don't compare with the site's; their
-    results, picks and Elo still count, and their times show on their match pages."""
-    return not match_id.startswith(ASPIG_PREFIX)
+    run to 600 s and its times include the seconds lost to retries, so they don't compare with the site's; nor do
+    genshin.nexus's, which are Stygian Onslaught bosses, not Abyss rooms. Their results, picks and Elo still count,
+    and their times show on their match pages."""
+    return not match_id.startswith((ASPIG_PREFIX, NEXUS_PREFIX))
 
 
 def has_result(clear_time: int) -> bool:
@@ -291,6 +293,9 @@ def technical_game(
     # aspig.gg's games follow their own rule, not the tournament site's (300 s entered, a time left out)
     if dp[0].match_id.startswith(ASPIG_PREFIX):
         return aspig_technical_game(dp, rooms)
+    # genshin.nexus's Onslaught games: two bosses with no 300 s cap; nexus decides them itself (services/nexus_import)
+    if dp[0].match_id.startswith(NEXUS_PREFIX):
+        return None
     if any(rooms.get(p.slot) is None for p in dp):
         return None
     statuses, reasons = [], []

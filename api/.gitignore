@@ -37,3 +37,6 @@ aspig_cookies.json*
 
 # Raw API answers saved by app.cli aspig-dump
 aspig/
+
+# Raw API answers saved by app.cli nexus-dump
+nexus/

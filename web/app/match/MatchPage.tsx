@@ -563,7 +563,8 @@ function MatchHeader({ match, editor, onSaved }: { match: MatchDetail; editor: b
             : match.technical && t(" by technical defeat", " по тех. поражению")}</>
           : t("No result", "Нет результата")}
         {a?.total_time != null && b?.total_time != null && <> · {t("Total time", "Общее время")} {a.total_time}{s} – {b.total_time}{s}</>}
-        {!match.challonge_only && <> · {count(match.free_restarts ?? 0, ["free restart", "free restarts"], ["бесплатный рестарт", "бесплатных рестарта", "бесплатных рестартов"])}, {penalty}</>}
+        {/* genshin.nexus's matches have no free restarts: what restarts cost is in their times already */}
+        {!match.challonge_only && match.mode !== "Onslaught" && <> · {count(match.free_restarts ?? 0, ["free restart", "free restarts"], ["бесплатный рестарт", "бесплатных рестарта", "бесплатных рестартов"])}, {penalty}</>}
       </div>
       {match.removed_player && (
         <p className="match-notice">

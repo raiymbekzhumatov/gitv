@@ -283,3 +283,44 @@ def import_aspig(folder: str | None) -> None:
             "Characters not in the catalog yet (kept, written in once it has them):",
             ", ".join(sorted(result.unknown_characters)),
         )
+
+
+def nexus_dump(tournament: str, out_dir: str | None) -> None:
+    from pathlib import Path
+
+    from ..services.nexus import NexusClient, dump_tournament
+
+    out = Path(out_dir or f"nexus/{tournament}")
+    with NexusClient() as client:
+        counts = dump_tournament(client, tournament, out)
+    print(f"Saved genshin.nexus tournament {tournament}: {counts['matches']} finished matches, in {out}/.")
+
+
+def import_nexus(folder: str | None) -> None:
+    from pathlib import Path
+
+    from ..services.catalog import import_catalog
+    from ..services.nexus import NexusClient
+    from ..services.nexus_import import import_saved, repair_characters, sync_nexus
+
+    with Session(engine) as session:
+        import_catalog(session)  # the characters the matches name, new ones included
+        repaired = repair_characters(session)  # games stored before the catalog had their characters
+        if folder:
+            result = import_saved(session, Path(folder))
+        else:
+            with NexusClient() as client:
+                result = sync_nexus(session, client)
+    if repaired:
+        print(f"nexus: {repaired} games given characters the catalog lacked before.")
+    print(
+        f"nexus: {', '.join(result.tournaments) or 'no new tournaments'}; {result.matches} matches and "
+        f"{result.forfeits} forfeits stored, {result.updated} stored again, {result.skipped} not counted."
+    )
+    if result.unknown_players:
+        print("Not tied to a player:", ", ".join(sorted(result.unknown_players)))
+    if result.unknown_characters:
+        print(
+            "Characters or weapons not in the catalog yet (kept, written in once it has them):",
+            ", ".join(sorted(result.unknown_characters)),
+        )

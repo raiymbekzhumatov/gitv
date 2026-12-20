@@ -38,6 +38,8 @@ venv/bin/python -m app.cli poll-stream
 pbpaste | venv/bin/python -m app.cli aspig-login     # an aspig.gg Cookie header, renewed by itself from then on
 venv/bin/python -m app.cli aspig-dump 1              # aspig.gg's tournament 1 as its API answers, in aspig/1/
 venv/bin/python -m app.cli import-aspig              # new validated matches of aspig.gg's tournaments (--json aspig/1)
+venv/bin/python -m app.cli nexus-dump <id>           # a genshin.nexus tournament as its API answers, in nexus/<id>/
+venv/bin/python -m app.cli import-nexus              # genshin.nexus's new finished matches (--json nexus/<id>)
 venv/bin/python -m app.cli read-stream-brackets --days 60
 venv/bin/python -m app.cli fetch-discord-names --all   # the players' Discord names on the draft site, all at once
 venv/bin/python -m app.cli tie-discord <nickname> smertikk   # a GITV account is this player (--clear unties)
@@ -66,6 +68,8 @@ from .fetch import (
     import_hoth_hub,
     import_matches,
     import_names,
+    import_nexus,
+    nexus_dump,
     rebuild_rosters,
     refresh_times,
     run_fetch_abyss,
@@ -211,6 +215,11 @@ def main() -> None:
     aspig_cmd.add_argument("--out", help="The folder (default aspig/<id>)")
     imp_aspig = commands.add_parser("import-aspig", help="Import aspig.gg's tournaments (new validated matches)")
     imp_aspig.add_argument("--json", help="A folder from aspig-dump, in place of the API (replaces its matches)")
+    nexus_cmd = commands.add_parser("nexus-dump", help="Save a genshin.nexus tournament as its API answers, as JSON")
+    nexus_cmd.add_argument("tournament", help="Its id on genshin.nexus (genshin.nexus/tournaments/<id>)")
+    nexus_cmd.add_argument("--out", help="The folder (default nexus/<id>)")
+    imp_nexus = commands.add_parser("import-nexus", help="Import genshin.nexus's tournaments (new finished matches)")
+    imp_nexus.add_argument("--json", help="A folder from nexus-dump, in place of the API (replaces its matches)")
     abyss_cmd = commands.add_parser(
         "fetch-abyss", help="Import Abyss (floor 12) and Stygian Onslaught phases from alioth.wiki"
     )
@@ -382,6 +391,10 @@ def main() -> None:
         aspig_dump(args.tournament, args.out)
     elif args.command == "import-aspig":
         import_aspig(args.json)
+    elif args.command == "nexus-dump":
+        nexus_dump(args.tournament, args.out)
+    elif args.command == "import-nexus":
+        import_nexus(args.json)
     elif args.command == "check-challonge":
         check_challonge()
     elif args.command == "refresh-times":

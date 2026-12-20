@@ -92,6 +92,7 @@ const KIND_LABELS: Record<EloChange["kind"], [string, string]> = {
   fast: ["fast cup", "быстрый кубок"],
   other: ["smaller organizer", "небольшой организатор"],
   aspig: ["Aspig's tournament (aspig.gg)", "турнир Aspig (aspig.gg)"],
+  nexus: ["genshin.nexus tournament", "турнир genshin.nexus"],
   media: ["Abyss Cup Media", "Abyss Cup Media"],
 };
 
@@ -125,7 +126,7 @@ function EloDelta({ elo }: { elo: EloChange }) {
           {kind
             ? t(`Weight ${num(elo.weight, 2)}: ${kind[0]}`, `Вес ${num(elo.weight, 2)}: ${kind[1]}`)
             : t(`Weight ${num(elo.weight, 2)}.`, `Вес ${num(elo.weight, 2)}.`)}
-          {t(" (majors 1, Ascend/New Gen 0.85, fast cups 0.7, others and aspig.gg 0.5).", " (мейджоры 1, Ascend/New Gen 0.85, быстрые кубки 0.7, прочие и aspig.gg 0.5).")}
+          {t(" (majors 1, Ascend/New Gen 0.85, fast cups 0.7, others, aspig.gg and genshin.nexus 0.5).", " (мейджоры 1, Ascend/New Gen 0.85, быстрые кубки 0.7, прочие, aspig.gg и genshin.nexus 0.5).")}
           {" "}
           {elo.expected >= 0.5
             ? t("The player was the favourite: a win gives less, a loss costs more.", "Игрок был фаворитом: победа даёт меньше, поражение стоит больше.")

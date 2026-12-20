@@ -205,6 +205,8 @@ def sync(session: Session, cookie: str | None = None) -> SyncResult:
     except (ValueError, KeyError, TypeError) as e:
         session.rollback()
         result.errors.append(f"aspig characters: {e}")
+    # genshin.nexus's tournaments, read as any visitor reads them (services/nexus.py); after the catalog, like aspig's
+    result.errors += import_nexus_matches(session)
     # The players' Discord names on the draft site, a batch at a time, for the stream API's Discord lookups
     try:
         refresh_names(session)
@@ -270,6 +272,29 @@ def repair_aspig_characters(session: Session) -> int:
     from .aspig_import import repair_characters
 
     return repair_characters(session)
+
+
+def import_nexus_matches(session: Session) -> list[str]:
+    """genshin.nexus's new finished matches (services/nexus_import.py), and characters the catalog has gained since
+    written into its games that named them; the errors."""
+    from .nexus import NexusClient
+    from .nexus_import import repair_characters, sync_nexus
+
+    errors = []
+    try:
+        repaired = repair_characters(session)
+        if repaired:
+            log.info("nexus: %d games given characters the catalog lacked before", repaired)
+        with NexusClient() as client:
+            found = sync_nexus(session, client)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+        session.rollback()
+        return [f"nexus: {e}"]
+    if found.matches or found.forfeits:
+        log.info("nexus: %d matches, %d forfeits added", found.matches, found.forfeits)
+    if found.unknown_characters:
+        errors.append(f"nexus: not in the catalog yet: {', '.join(sorted(found.unknown_characters))}")
+    return errors
 
 
 def import_aspig_matches(session: Session) -> list[str]:

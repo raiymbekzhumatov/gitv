@@ -26,6 +26,8 @@ from ..services import voided
 from ..services.aspig_import import running_tournaments
 from ..services.banners import banner_for
 from ..services.events import Event, TournamentDates, group_label, site_events, stage_of, tournament_events
+from ..services.nexus import PREFIX as NEXUS_PREFIX
+from ..services.nexus_import import running_tournaments as nexus_running
 from ..services.organizers import can_run_tournament
 from ..services.player_names import display_names
 from ..services.roster_stats import tournament_pool
@@ -448,7 +450,11 @@ def featured(session: SessionDep) -> list[FeaturedTournament]:
     Challonge counts as finished."""
     ignored = set(session.exec(select(IgnoredTournament.tournament_id))) | snapshot(session).decided
     live = sorted(
-        (t for t in live_tournaments() + running_tournaments(session) if t["_id"] not in ignored),
+        (
+            t
+            for t in live_tournaments() + running_tournaments(session) + nexus_running(session)
+            if t["_id"] not in ignored
+        ),
         key=lambda t: t.get("createdAt") or "",
         reverse=True,
     )
@@ -558,7 +564,8 @@ def read_tournament(tournament_id: str, session: SessionDep):
         **{**found[0].model_dump(), "live": found[0].live and not by_hand},
         links=tournament_links(session, tournament_id, found[0].title, found[0].organizer),
         stages=stages,
-        abyss=tournament_abyss(session, tournament_id),
+        # genshin.nexus's tournaments are Stygian Onslaught, not played on the Abyss
+        abyss=tournament_abyss(session, tournament_id) if not tournament_id.startswith(NEXUS_PREFIX) else [],
         table=table,
         stats=stats,
         bracket=None if members else tournament_bracket(snap, tournament_id),

@@ -2,9 +2,9 @@
 
 Everyone starts at START; a match moves both ratings by K (K_NEW for a player's first NEW_MATCHES matches, then
 K_SETTLED) times the tournament's weight: majors count fully, Abyss Ascend and Abyss New Gen a bit less, fast cups
-less, small organizers and Aspig's tournaments (aspig.gg) half, Abyss Cup Media not at all (by default: admins set
-the weights and classes on the data page, services/site_settings.py). A draw counts half a win. Opponents not on the
-site (a bracket name never tied to a player) are rated too, by that name, but listed nowhere.
+less, small organizers and the tournaments of aspig.gg and genshin.nexus half, Abyss Cup Media not at all (by
+default: admins set the weights and classes on the data page, services/site_settings.py). A draw counts half a win.
+Opponents not on the site (a bracket name never tied to a player) are rated too, by that name, but listed nowhere.
 
 As in chess (FIDE), a rating doesn't decay: a player with no match for ACTIVE_DAYS keeps it but counts as inactive,
 and lists ranked by Elo leave them out or put them last.
@@ -19,6 +19,7 @@ from sqlmodel import Session, select
 from ...models import TournamentInfo
 from ..aspig import PREFIX as ASPIG_PREFIX
 from ..challonge import normalize
+from ..nexus import PREFIX as NEXUS_PREFIX
 from ..organizers import organizer_resolver
 from ..player_names import display_names
 from ..site_settings import current, is_major, matches_any
@@ -70,10 +71,13 @@ class Rating:
 
 
 def tournament_kind(title: str, organizer: str, major: bool, tournament_id: str = "") -> str:
-    """A tournament's class for its weight (elo_weights): aspig (played on aspig.gg, whatever its title), media,
+    """A tournament's class for its weight (elo_weights): aspig (played on aspig.gg, whatever its title), nexus (on
+    genshin.nexus), media,
     major, series (Ascend, New Gen), fast or other."""
     if tournament_id.startswith(ASPIG_PREFIX):
         return "aspig"
+    if tournament_id.startswith(NEXUS_PREFIX):
+        return "nexus"
     s = current()
     if matches_any(s.elo_media_words, title):
         return "media"

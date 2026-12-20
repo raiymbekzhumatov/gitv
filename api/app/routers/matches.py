@@ -60,6 +60,7 @@ from ..services.match_views import (
     summaries,  # noqa: F401 -- kept importable from here
     unresolved_matches,
 )
+from ..services.nexus_import import running_tournaments as nexus_running
 from ..services.organizers import can_run_tournament
 from ..services.stats import latest_top_pick, popular_characters, settled_phase, snapshot
 from ..services.stats.elo import live_weights
@@ -146,8 +147,9 @@ def list_live_tournaments(session: SessionDep):
     """Tournaments running on the site now (from its public list, asked for at most once an hour), the ones weighing
     most in the Elo rating first, then the newest; not those whose final already has a winner on Challonge."""
     ignored = set(session.exec(select(IgnoredTournament.tournament_id))) | snapshot(session).decided
-    # The tournament site's, and Aspig's running on aspig.gg
-    items = [t for t in live_tournaments() + running_tournaments(session) if t["_id"] not in ignored]
+    # The tournament site's, Aspig's running on aspig.gg and genshin.nexus's
+    running = live_tournaments() + running_tournaments(session) + nexus_running(session)
+    items = [t for t in running if t["_id"] not in ignored]
     counts = dict(
         session.exec(
             select(Match.tournament_id, func.count(Match.id))
