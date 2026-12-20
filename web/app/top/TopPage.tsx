@@ -290,7 +290,7 @@ function PublishPanel({ list, onChange, onEdit }: { list: TopList; onChange: (l:
 }
 
 // Fills the list from JSON (e.g. an article written elsewhere): { "list": {title, lead, intro, size}, "entries": [{place, player_name, …}] }
-function ImportPanel({ year, onChange }: { year: number; onChange: (l: TopList) => void }) {
+function ImportPanel({ year, onChange, open }: { year: number; onChange: (l: TopList) => void; open: boolean }) {
   const { t } = useLang();
   const [text, setText] = useState("");
   const [state, setState] = useState("");
@@ -311,7 +311,7 @@ function ImportPanel({ year, onChange }: { year: number; onChange: (l: TopList) 
     }
   };
   return (
-    <details className="top-import">
+    <details className="top-import" open={open}>
       <summary>{t("Import from JSON", "Импорт из JSON")}</summary>
       <p className="top-hint">{t("Places come in as drafts and replace the ones with the same number.", "Места загружаются черновиками и заменяют места с теми же номерами.")} {"{ \"list\": {\"title\", \"lead\", \"intro\", \"outro\", \"size\"}, \"entries\": [{\"place\", \"player_name\", \"verdict\", \"stats\": [{\"value\", \"label\"}], \"body\", \"up_title\", \"up_text\", \"down_title\", \"down_text\", \"note_title\", \"note\"}] }"}</p>
       <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} aria-label="JSON" />
@@ -350,9 +350,10 @@ function Editor({ list, year, onChange, editing, setEditing }: {
             <EntryForm key={editing} year={year} place={editing} players={players} initial={current ?? EMPTY_ENTRY} onSaved={onChange} onClose={() => setEditing(null)} />
           )}
           <PublishPanel list={list} onChange={onChange} onEdit={setEditing} />
-          <ImportPanel year={year} onChange={onChange} />
         </>
       )}
+      {/* Before the list exists too: an import with a "list" part creates it */}
+      <ImportPanel year={year} onChange={onChange} open={!list} />
     </section>
   );
 }
