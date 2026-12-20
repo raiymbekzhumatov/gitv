@@ -394,6 +394,15 @@ export function TopPage({ initial }: { initial: TopList | null }) {
       .finally(() => { if (!ctrl.signal.aborted) setLoaded(true); });
     return () => ctrl.abort();
   }, [year, ready, boss, initial]);
+  // Opened at a place (#place-12, from the home card): scroll to it once the list is there, which on a move inside the
+  // site is after the browser has looked for the anchor
+  const scrolled = useRef("");
+  useEffect(() => {
+    const hash = window.location.hash.slice(1);
+    if (!list || !hash.startsWith("place-") || scrolled.current === hash) return;
+    const el = document.getElementById(hash);
+    if (el) { scrolled.current = hash; el.scrollIntoView({ block: "start" }); }
+  }, [list, loaded]);
   // The next place came out while the page was open: fetch it, at most once a minute (a clock running ahead of the
   // server's would otherwise ask again at every render until the server agrees)
   const lastAsked = useRef(0);
@@ -448,8 +457,10 @@ export function TopPage({ initial }: { initial: TopList | null }) {
                 const next = p === nextPlace || (nextPlace != null && nextPlace <= TOGETHER && p <= TOGETHER);
                 return (
                   <li key={p} className={`${p <= TOGETHER ? "is-top" : ""}${medal(p)}${out ? " is-out" : " is-hidden"}${next && view.next_at ? " is-next" : ""}`}>
-                    <b>{p}</b>
-                    {e && (out || view.editable) ? <a href={`#place-${p}`}>{e.player_name}</a> : <span aria-label={t("Not out yet", "Ещё не открыто")}>?</span>}
+                    {/* A place out (or any, for the super admin) is a link over the whole cell to its write-up */}
+                    {e && (out || view.editable)
+                      ? <a className="top-board-link" href={`#place-${p}`}><b>{p}</b><span className="top-board-name">{e.player_name}</span></a>
+                      : <><b>{p}</b><span aria-label={t("Not out yet", "Ещё не открыто")}>?</span></>}
                   </li>
                 );
               })}

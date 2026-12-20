@@ -294,17 +294,19 @@ function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
         {Array.from({ length: top.size }, (_, i) => top.size - i).map((p) => <i key={p} className={`${out.has(p) ? "is-out" : ""}`} />)}
       </div>
       {newest.slice(0, TOP_ROWS).map((p, i) => (
-        <div className={`gitv-row home-top-row${i === 0 ? " is-newest" : ""}`} key={p.place}>
+        // The whole row opens the place on the list's page (its write-up), so the nick isn't a link of its own here
+        <Link to={`/top/${top.year}#place-${p.place}`} className={`gitv-row home-top-row${i === 0 ? " is-newest" : ""}`} key={p.place}
+          aria-label={t(`Place ${p.place}: ${p.player_name}`, `${p.place}-е место: ${p.player_name}`)}>
           {i === 0 ? <TopBadge className="home-top-badge" year={top.year} place={p.place} label={t(`Place ${p.place}`, `${p.place}-е место`)} />
             : <b className={`home-top-num${p.place <= TOGETHER ? " is-top" : ""}${medal(p.place)}`}>{p.place}</b>}
           <span className="gitv-champion-text">
             <span className="gitv-champion-name">
-              {p.player_id ? <Link to={`/player/${p.player_id}`} className="gitv-row-link"><Nick id={p.player_id} name={p.player_name} /></Link> : <span>{p.player_name}</span>}
+              <span className="home-top-name">{p.player_name}</span>
               {fresh(p.publish_at) && <span className="home-top-new">{t("new", "новое")}</span>}
             </span>
             {i === 0 && p.verdict && <small className="gitv-champion-tournament">{topText(p.verdict, p.verdict_en, lang)}</small>}
           </span>
-        </div>
+        </Link>
       ))}
       {newest.length > TOP_ROWS && <div className="gitv-row"><small>{t(`and ${newest.length - TOP_ROWS} more`, `и ещё ${newest.length - TOP_ROWS}`)}</small></div>}
       {top.next_at && (

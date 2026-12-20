@@ -376,3 +376,6 @@
 @keyframes home-top-breathe { 50% { opacity: .25; } }
 .home-top-badge { width: 46px; height: auto; aspect-ratio: 320 / 416; flex: none; margin: -2px 0; filter: drop-shadow(0 3px 6px rgb(0 0 0 / .4)); }
 .home-top-badge.is-number { display: grid; place-items: center; font-family: var(--gitv-font-display); font-weight: 800; font-size: 17px; color: var(--gitv-accent); }
+a.home-top-row { color: inherit; text-decoration: none; cursor: pointer; }
+a.home-top-row:hover { background: var(--gitv-surface-hover); }
+a.home-top-row:hover .home-top-name { color: var(--gitv-accent); }
