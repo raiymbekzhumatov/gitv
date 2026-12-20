@@ -956,3 +956,18 @@ class TopEntry(SQLModel, table=True):
     note_en: str = ""
     publish_at: datetime | None = Field(default=None, index=True)
     updated_at: datetime
+
+
+class TopPick(SQLModel, table=True):
+    """Who a member thinks takes a place of a year's list (TopList): the predictions game on its page
+    (routers/top_picks.py). It can change until the place comes out."""
+
+    __table_args__ = (UniqueConstraint("year", "place", "user_id"),)
+
+    id: int | None = Field(default=None, primary_key=True)
+    year: int = Field(index=True)
+    place: int
+    user_id: uuid.UUID = Field(foreign_key="user.id", index=True)
+    player_id: str
+    player_name: str  # as it was when picked
+    updated_at: datetime

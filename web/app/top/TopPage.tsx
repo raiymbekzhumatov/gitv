@@ -10,6 +10,7 @@ import {
 } from "./api";
 import { TrophyIcon } from "./TrophyIcon";
 import { TopBadge } from "./TopBadge";
+import { PicksBoard, PicksNext, usePicks } from "./Picks";
 import "./top.css";
 
 // A year's best players (/top/:year), HLTV style: a countdown from the last place to the first, each with what was
@@ -421,6 +422,8 @@ export function TopPage({ initial }: { initial: TopList | null }) {
   const isOut = (e: Entry) => e.publish_at != null && new Date(e.publish_at).getTime() <= now;
   const yearNum = Number(year);
   const outCount = shown.filter(isOut).length;
+  // The predictions game, on what readers see: asked again once another place is out
+  const game = usePicks(view && !view.editable && view.entries.length > 0 ? view.year : null, outCount, ready ? user?.nickname ?? "" : null);
   const nextPlace = view ? Array.from({ length: view.size }, (_, i) => view.size - i).find((p) => !byPlace.get(p) || !isOut(byPlace.get(p)!)) : undefined;
 
   if (!loaded) return <Frame><p className="top-hint top-pad">{t("Loading…", "Загрузка…")}</p></Frame>;
@@ -450,7 +453,7 @@ export function TopPage({ initial }: { initial: TopList | null }) {
               <span>{t(`${outCount} of ${view.size} places out`, `Открыто ${outCount} из ${view.size}`)}</span>
               <div className="top-progress-bar" aria-hidden="true"><i style={{ width: `${(outCount / view.size) * 100}%` }} /></div>
             </div>
-            <ol className="top-board">
+            {game.picks && !view.editable ? <PicksBoard game={game} picks={game.picks} size={view.size} byPlace={byPlace} signedIn={user != null} nextAt={view.next_at} now={now} /> : <ol className="top-board">
               {Array.from({ length: view.size }, (_, i) => i + 1).map((p) => {
                 const e = byPlace.get(p);
                 const out = e != null && isOut(e);
@@ -464,7 +467,7 @@ export function TopPage({ initial }: { initial: TopList | null }) {
                   </li>
                 );
               })}
-            </ol>
+            </ol>}
             {view.next_at && (
               <p className="top-next">
                 <span className="top-next-dot" aria-hidden="true" />
@@ -473,6 +476,7 @@ export function TopPage({ initial }: { initial: TopList | null }) {
                 <span className="top-next-date"> · {when(view.next_at)}</span>
               </p>
             )}
+            {game.picks && !view.editable && <PicksNext picks={game.picks} />}
           </header>
           {list.editable && readerView && !list.public && <p className="top-hidden-note">{t("The section is hidden: readers see no page, no home card and no menu item. Press \"Publish\" to open it.", "Раздел скрыт: читатели не видят ни страницы, ни карточки на главной, ни пункта меню. Нажмите «Опубликовать», чтобы открыть.")}</p>}
           {list.editable && !readerView && editorOpen && <Editor list={list} year={list.year} onChange={setList} editing={editing} setEditing={setEditing} />}

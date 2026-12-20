@@ -26,6 +26,9 @@ and standings. The site is bilingual (English and Russian).
   writes the list and each place on the page (or imports them as JSON) and reveals them one by one, now, at a time or
   by the reveal schedule (a place a day from the last, the top five together on the last day). Nobody else sees a place
   before it's out; the menu shows the list once one is (`api/app/routers/top_players.py`, `web/app/top/`).
+  Signed-in members predict who takes the places still closed, on the board itself, until each comes out: 3 points for
+  the exact place, 1 for one place off. Under the board everyone sees who picked whom for the next place. Super admins
+  see the drafts, so they can't play (`api/app/routers/top_picks.py`, `web/app/top/Picks.tsx`).
 - **Community** — Discord sign-in; writers post news and articles;
   event organizers schedule matches of the day.
 - **Data page** (`/data`, admins and super admins) — what used to take a command on the server or a change in the
@@ -61,7 +64,8 @@ Challonge embed page ─┘     (api/app/services)
   `/privacy`.
 - **Accounts.** Sign-in is Discord only, no passwords. Discord is asked only for `identify` (no email scope).
   Stored: Discord id and username, the chosen nickname and the role, and the scores of High Low games played (their
-  public leaderboard shows the nickname and best score). Discord's access token is used once to read the profile and is not
+  public leaderboard shows the nickname and best score) and the picks on a year's top players (the nickname is shown
+  beside the pick for the next place). Discord's access token is used once to read the profile and is not
   stored. The site token lives in the httpOnly cookie `gitv_session` (path `/api`, SameSite=Lax, Secure on https),
   out of reach of the page's scripts; the browser's local storage keeps only the nickname and role to show.
 - **Players.** Only what tournaments publish: nicknames, matches and results. No real names, birthdays or
