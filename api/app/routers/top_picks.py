@@ -3,8 +3,7 @@ isn't out yet, and may change a pick until its place comes out. Once it does, th
 player is one place away, 1 point) or a miss.
 
 Everything here is worked out from the places that are out, as everyone sees them: nothing tells who is still to come.
-That is also why a player one place off counts as a miss until their own place is out. A super admin sees the drafts,
-so they can't play.
+That is also why a player one place off counts as a miss until their own place is out.
 """
 
 import uuid
@@ -19,7 +18,7 @@ from sqlmodel import select
 
 from ..database import SessionDep
 from ..dependencies import get_current_active_user, get_optional_user
-from ..models import Role, TopEntry, TopPick, User
+from ..models import TopEntry, TopPick, User
 from ..rate_limit import rate_limit
 from ..services.stats import snapshot
 from .top_players import TOGETHER, Place, Year, entries, is_out, the_list
@@ -105,7 +104,6 @@ class Picks(BaseModel):
     mine: list[MyPick]
     score: Score | None  # None: no pick of the member's has its place out yet
     candidates: list[str] | None  # the ids of the players who can be picked; None: anyone
-    can_play: bool  # False for a super admin, who sees the whole list
 
 
 def name_key(name: str) -> str:
@@ -195,8 +193,8 @@ def view(session: SessionDep, year: int, user: User | None) -> Picks:
         session.exec(
             select(TopPick, User.nickname)
             .join(User, User.id == TopPick.user_id)
-            # A banned member's picks don't count; a super admin has seen the list (one may have picked before)
-            .where(TopPick.year == year, User.disabled.is_(False), User.role != Role.super_admin)
+            # A banned member's picks don't count
+            .where(TopPick.year == year, User.disabled.is_(False))
             .order_by(TopPick.updated_at, TopPick.id)
         )
     )
@@ -218,15 +216,10 @@ def view(session: SessionDep, year: int, user: User | None) -> Picks:
         ],
         score=score_of(picks, out, user.id) if user is not None else None,
         candidates=sorted(CANDIDATES[year]) if year in CANDIDATES else None,
-        can_play=user is None or user.role != Role.super_admin,
     )
 
 
-def check_open(session: SessionDep, year: int, place: int, user: User) -> Out:
-    if user.role == Role.super_admin:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="You can see the whole list already, so you can't play."
-        )
+def check_open(session: SessionDep, year: int, place: int) -> Out:
     size, out = open_list(session, year)
     if place > size:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The list has fewer places.")
@@ -248,7 +241,7 @@ def read_picks(year: Year, session: SessionDep, user: Annotated[User | None, Dep
 def save_pick(year: Year, place: Place, data: PickIn, session: SessionDep, user: Member):
     """Picks a player for a place, in place of the one picked before. A player stands at one closed place at a time:
     picking them again moves them. Picks on places already out stay as they were."""
-    out = check_open(session, year, place, user)
+    out = check_open(session, year, place)
     player = snapshot(session).players.get(data.player_id)
     if player is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such player.")
@@ -275,7 +268,7 @@ def save_pick(year: Year, place: Place, data: PickIn, session: SessionDep, user:
 
 @router.delete("/{place}", response_model=Picks, dependencies=[Depends(PICK_LIMIT)])
 def delete_pick(year: Year, place: Place, session: SessionDep, user: Member):
-    check_open(session, year, place, user)
+    check_open(session, year, place)
     pick = session.exec(
         select(TopPick).where(TopPick.year == year, TopPick.place == place, TopPick.user_id == user.id)
     ).first()

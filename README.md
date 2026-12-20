@@ -28,7 +28,7 @@ and standings. The site is bilingual (English and Russian).
   before it's out; the menu shows the list once one is (`api/app/routers/top_players.py`, `web/app/top/`).
   Signed-in members predict who takes the places still closed, on the board itself, until each comes out: 3 points for
   the exact place, 1 for one place off. Under the board everyone sees who picked whom for the next place. Super admins
-  see the drafts, so they can't play (`api/app/routers/top_picks.py`, `web/app/top/Picks.tsx`).
+  play too, in "As readers see it" (`api/app/routers/top_picks.py`, `web/app/top/Picks.tsx`).
 - **Community** — Discord sign-in; writers post news and articles;
   event organizers schedule matches of the day.
 - **Data page** (`/data`, admins and super admins) — what used to take a command on the server or a change in the

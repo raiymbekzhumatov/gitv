@@ -70,8 +70,8 @@ def test_a_player_stands_at_one_place(join):
 def test_who_can_pick_and_what(join, session):
     guest, ann, boss = join(None), join("ann"), join("boss", Role.super_admin)
     assert put(guest, 14, 3).status_code == 401
-    assert put(boss, 14, 3).status_code == 403
-    assert boss.get(URL).json()["can_play"] is False
+    assert mine(put(boss, 14, 3).json()) == {14: "p3"}  # a super admin plays like everyone
+    assert guest.get(URL).json()["next"][0]["choices"][0]["voters"] == ["boss"]
     assert put(ann, 15, 3).status_code == 409  # out
     assert put(ann, 14, 15).status_code == 409  # already in the top
     assert put(ann, 16, 3).status_code == 422

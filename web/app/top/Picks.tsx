@@ -16,7 +16,7 @@ type MyPick = { place: number; player_id: string; player_name: string; outcome: 
 type Score = { exact: number; near: number; miss: number; points: number; rank: number; members: number };
 type Choice = { player_id: string; player_name: string; votes: number; voters: string[]; mine: boolean; out_place: number | null };
 type NextPlace = { place: number; votes: number; choices: Choice[] };
-export type Picks = { open: number[]; next: NextPlace[]; mine: MyPick[]; score: Score | null; candidates: string[] | null; can_play: boolean }; // candidates: who can be picked, null: anyone
+export type Picks = { open: number[]; next: NextPlace[]; mine: MyPick[]; score: Score | null; candidates: string[] | null }; // candidates: who can be picked, null: anyone
 
 type Candidate = { id: string; name: string; other_names?: string[]; elo?: { rating: number; rank: number | null } | null };
 
@@ -131,7 +131,7 @@ function Head({ picks, signedIn }: { picks: Picks; signedIn: boolean }) {
           </dl>
         </div>
       )}
-      {open.length > 0 && picks.can_play && (signedIn
+      {open.length > 0 && (signedIn
         ? <p><b>{t(`Your picks: ${closed} of ${open.length}.`, `Ваши предикты: ${closed} из ${open.length}.`)}</b> {t("Press a place to pick a player. You can change it until the place comes out. 3 points for the exact place, 1 for one place off.", "Нажмите на место, чтобы выбрать игрока. Менять можно, пока место не открыто. 3 очка за точное место, 1 за соседнее.")}</p>
         : <p><b>{t("Who makes the top?", "Кто попадёт в топ?")}</b> <Link to="/login">{t("Sign in with Discord", "Войдите через Discord")}</Link> {t("and pick a player for each place.", "и поставьте игрока на каждое место.")}</p>)}
     </div>
@@ -146,7 +146,6 @@ export function PicksBoard({ game, picks, size, byPlace, signedIn, nextAt, now }
   const close = useCallback(() => setEditing(null), []);
   const mine = new Map(picks.mine.map((m) => [m.place, m]));
   const next = new Set(picks.next.map((n) => n.place));
-  const playing = signedIn && picks.can_play;
   return (
     <>
       <Head picks={picks} signedIn={signedIn} />
@@ -168,7 +167,7 @@ export function PicksBoard({ game, picks, size, byPlace, signedIn, nextAt, now }
           // Their player has come out at another place since
           const lost = pick?.out_place != null;
           const cls = `${color} is-hidden${next.has(p) && nextAt ? " is-next" : ""}${pick ? " has-pick" : ""}${editing === p ? " is-editing" : ""}`;
-          if (!playing) return <li key={p} className={cls}><b>{p}</b><span aria-label={t("Not out yet", "Ещё не открыто")}>?</span></li>;
+          if (!signedIn) return <li key={p} className={cls}><b>{p}</b><span aria-label={t("Not out yet", "Ещё не открыто")}>?</span></li>;
           return (
             <li key={p} className={cls}>
               <button type="button" className="picks-cell" aria-expanded={editing === p} onClick={() => setEditing(editing === p ? null : p)}>

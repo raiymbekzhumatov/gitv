@@ -23,7 +23,6 @@ RU = {
     "This player can't be picked.": "Этого игрока выбрать нельзя.",
     "This place is already out.": "Это место уже открыто.",
     "This player is already in the top.": "Этот игрок уже есть в топе.",
-    "You can see the whole list already, so you can't play.": "Вы уже видите весь рейтинг, поэтому играть нельзя.",
     "Remove the places past the list's size first.": "Сначала удалите места за пределами нового размера.",
     "The top five come out together: pick all five.": "Топ-5 публикуется только целиком: выберите все пять мест.",
     "Sign-up expired. Start again with Discord.": "Время регистрации истекло. Начните заново через Discord.",
