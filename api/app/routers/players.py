@@ -20,7 +20,7 @@ from ..schemas.players import (
     RosterVersion,
 )
 from ..services.player_names import display_names, merges
-from ..services.player_views import elo_info, major_titles, roster_versions
+from ..services.player_views import elo_info, major_titles, roster_versions, top_places
 from ..services.roster_stats import character_roster
 from ..services.stats import (
     detail,
@@ -144,6 +144,7 @@ def read_player(
         "tournament_list": tournament_list,
         "tournament": tournament,
         "major_titles": major_titles(session, everything, player_id),
+        "top_places": top_places(session, player_id),
     }
 
 

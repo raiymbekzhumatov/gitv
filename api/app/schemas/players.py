@@ -165,6 +165,16 @@ class MajorTitle(BaseModel):
     date: datetime
 
 
+class TopPlace(BaseModel):
+    """A place in a year's top players list that is out (services.player_views.top_places)."""
+
+    year: int
+    place: int
+    size: int  # the list's places
+    title: str
+    title_en: str
+
+
 class PlayerDetail(PlayerSummary):
     most_picked: CharacterCount | None
     most_banned_against: CharacterCount | None
@@ -185,6 +195,8 @@ class PlayerDetail(PlayerSummary):
     finishes: list[Finish]
     # Major tournaments won, newest first, whatever the shown scope
     major_titles: list[MajorTitle] = []
+    # Places in the years' top players lists, only once out and the list is open, newest year first
+    top_places: list[TopPlace] = []
     match_list: list[PlayerMatch]
     # Most met opponents, with the player's record against them
     frequent_opponents: list["FrequentOpponent"]

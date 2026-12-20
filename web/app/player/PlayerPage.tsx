@@ -5,7 +5,9 @@ import { Brand } from "../components/Brand";
 import { MajorToggle } from "./MajorToggle";
 import { useLang } from "../i18n";
 import { EloBadge } from "../components/EloBadge";
-import { distinctNames, fetchPlayer, playerFilters, type CharacterCount, type PlayedTournament, type PlayerDetail } from "./api";
+import { distinctNames, fetchPlayer, playerFilters, type CharacterCount, type PlayedTournament, type PlayerDetail, type TopPlace } from "./api";
+import { inLang } from "../top/api";
+import { TopBadge } from "../top/TopBadge";
 import "./player-page.css";
 import "./compare.css";
 import { CharactersTab } from "./CharactersTab";
@@ -71,6 +73,17 @@ function TournamentPicker({ tournaments, value, onChange }: { tournaments: Playe
   );
 }
 
+// The place's GITV Awards badge (the same picture as on the list's page), linking to the place's write-up.
+function TopMedal({ item }: { item: TopPlace }) {
+  const { t, lang } = useLang();
+  const label = `${inLang(item.title, item.title_en, lang)}: ${t(`#${item.place}`, `${item.place}-е место`)}`;
+  return (
+    <Link className="player-top-medal" to={`/top/${item.year}#place-${item.place}`} title={label}>
+      <TopBadge className="player-top-badge" year={item.year} place={item.place} label={label} eager />
+    </Link>
+  );
+}
+
 // Records strip under the nickname.
 function Records({ player }: { player: PlayerDetail }) {
   const l = useLang();
@@ -81,6 +94,11 @@ function Records({ player }: { player: PlayerDetail }) {
     [l.t("Top 4 finishes", "Места в топ-4"), <TopFour player={player} />],
     [l.t("Tournaments", "Турниры"), player.tournaments],
   ];
+  // Right of the tournaments, only once a place is out: nothing at all before, not even an empty box
+  const top = player.top_places ?? [];
+  if (top.length) {
+    items.push([l.t("GITV medals", "Медали GITV"), <span className="player-top-medals">{top.map((item) => <TopMedal item={item} key={item.year} />)}</span>]);
+  }
   return (
     <div className="player-records">
       {items.map(([label, value]) => (

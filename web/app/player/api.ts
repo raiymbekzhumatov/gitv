@@ -51,6 +51,9 @@ export type PlayerDetail = PlayerSummary & {
   finishes: Finish[];
   // Major tournaments won, newest first, whatever the shown scope
   major_titles: { tournament_id: string; title: string; date: string }[];
+  // Places in the years' top players lists, newest year first: only once out and the list is open (the same for
+  // everyone, a super admin included, so the page never shows a place before the list does)
+  top_places?: TopPlace[];
   match_list: PlayerMatch[];
   frequent_opponents: FrequentOpponent[];
 };
@@ -215,3 +218,5 @@ export function distinctNames(name: string, others: string[]) {
   }
   return shown;
 }
+
+export type TopPlace = { year: number; place: number; size: number; title: string; title_en: string };

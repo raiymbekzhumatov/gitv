@@ -1,10 +1,13 @@
 """What the player pages compute beyond the statistics themselves (routers/players.py)."""
 
+from datetime import UTC, datetime
+
 from sqlmodel import Session, select
 
-from ..models import Agent, DraftSystem, Engine, PlayerRoster
+from ..models import Agent, DraftSystem, Engine, PlayerRoster, TopEntry, TopList
 from ..models import RosterCharacter as RosterCharacterRow
 from ..models import RosterWeapon as RosterWeaponRow
+from ..routers.top_players import is_out
 from ..routers.tournaments import rows as tournament_rows
 from ..schemas.matches import Character
 from ..schemas.players import RosterCharacter, RosterVersion, RosterWeapon
@@ -48,6 +51,27 @@ def major_titles(session: Session, snap, player_id: str) -> list[dict]:
         title = event.title if event else s["tournament"]["title"]
         titles.append({"tournament_id": tid, "title": title, "date": s["date"]})
     return titles
+
+
+def top_places(session: Session, player_id: str) -> list[dict]:
+    """The player's places in the years' top players lists (routers/top_players.py), newest year first: only places
+    that are out, of a list open to readers. The same for everyone, a super admin included, so the page never gives
+    away a place before the list does (a draft, a place set to come out later, or a hidden list shows nothing)."""
+    merged = merges(session)
+    player_id = merged.get(player_id, player_id)
+    ids = [player_id] + [alias for alias, into in merged.items() if into == player_id]
+    now = datetime.now(UTC)
+    rows = session.exec(
+        select(TopEntry, TopList)
+        .join(TopList, TopList.year == TopEntry.year)
+        .where(TopEntry.player_id.in_(ids), TopList.public, TopEntry.publish_at.is_not(None))
+        .order_by(TopEntry.year.desc(), TopEntry.place)
+    ).all()
+    return [
+        {"year": entry.year, "place": entry.place, "size": row.size, "title": row.title, "title_en": row.title_en}
+        for entry, row in rows
+        if row.public and is_out(entry, now)
+    ]
 
 
 def roster_versions(session: Session, player_id: str, tournament_id: str) -> list[RosterVersion]:
