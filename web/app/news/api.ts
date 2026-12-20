@@ -5,10 +5,17 @@ import { getJson } from "../api";
 import { authRequest } from "../auth/client";
 
 export type NewsItem = {
-  id: number; text: string; author: string; author_id: string | null; source_url: string | null; created_at: string;
+  // text: in Russian, text_en: in English; one of them may be empty, then the other is shown in both languages
+  id: number; text: string; text_en: string; author: string; author_id: string | null; source_url: string | null; created_at: string;
 };
 
-export const NEWS_MAX = 500;
+export type NewsText = { text: string; text_en: string };
+
+export const NEWS_MAX = 500; // characters in each language
+
+export function newsText(item: NewsText, lang: string) {
+  return lang === "en" ? item.text_en || item.text : item.text || item.text_en;
+}
 
 export function listNewsItems(limit: number, before?: number, signal?: AbortSignal) {
   const query = new URLSearchParams({ limit: String(limit) });
@@ -16,13 +23,13 @@ export function listNewsItems(limit: number, before?: number, signal?: AbortSign
   return getJson<NewsItem[]>(`/api/v1/news?${query}`, { signal, failed: ["Couldn't load the news.", "Не удалось загрузить новости."] });
 }
 
-export function addNewsItem(text: string) {
-  return authRequest<NewsItem>("POST", "/news", { text });
+export function addNewsItem(texts: NewsText) {
+  return authRequest<NewsItem>("POST", "/news", texts);
 }
 
-// Its author or an admin changes the text; it keeps its place and date.
-export function editNewsItem(id: number, text: string) {
-  return authRequest<NewsItem>("PATCH", `/news/${id}`, { text });
+// Its author or an admin changes the texts; it keeps its place and date.
+export function editNewsItem(id: number, texts: NewsText) {
+  return authRequest<NewsItem>("PATCH", `/news/${id}`, texts);
 }
 
 export function deleteNewsItem(id: number) {

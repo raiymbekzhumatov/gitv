@@ -702,7 +702,9 @@ class NewsItem(SQLModel, table=True):
     text; links in it are shown as links."""
 
     id: int | None = Field(default=None, primary_key=True)
-    text: str
+    text: str  # in Russian; empty when only the English was written
+    # In English, for the site in English. Whichever of the two is empty, the other is shown in both languages.
+    text_en: str = Field(default="", sa_column_kwargs={"server_default": ""})
     created_by: uuid.UUID | None = Field(default=None, foreign_key="user.id")  # None: from a channel
     source: str | None = None  # the channel's name ("Abyss Cup"), for one added by itself
     source_url: str | None = Field(default=None, index=True)  # its post, so it's added once

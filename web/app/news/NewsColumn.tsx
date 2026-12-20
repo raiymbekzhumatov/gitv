@@ -2,14 +2,14 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { STAFF_ROLES } from "../auth/client";
 import { useCurrentUser } from "../auth/useCurrentUser";
 import { isNewsWriter } from "../articles/api";
-import { useLang } from "../i18n";
-import { addNewsItem, deleteNewsItem, editNewsItem, listNewsItems, NEWS_MAX, type NewsItem } from "./api";
+import { useLang, type Lang } from "../i18n";
+import { addNewsItem, deleteNewsItem, editNewsItem, listNewsItems, NEWS_MAX, newsText, type NewsItem, type NewsText } from "./api";
 import "./news-column.css";
 
 const PAGE = 5;
 const LINK = /(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g;
 // The lines a registration item ends with (api/app/services/registrations.py): shown as buttons, not text
-const ACTION = /^(Заявка|Подробнее):\s*(https?:\/\/\S+)$/;
+const ACTION = /^(Заявка|Подробнее|Sign up|Post):\s*(https?:\/\/\S+)$/;
 
 // A link's label in a narrow column: no scheme, at most 24 characters ("forms.gle/Zw5Z8BUTYW7uU…").
 function short(url: string) {
@@ -23,15 +23,15 @@ function withLinks(text: string): ReactNode[] {
     i % 2 ? <a key={i} href={part} target="_blank" rel="noopener noreferrer nofollow" className="news-inline-link" title={part}>{short(part)}</a> : part);
 }
 
-// An item as title, details and actions: its first line is the title, "Заявка: …" / "Подробнее: …" lines are
-// buttons, everything else is detail.
+// An item as title, details and actions: its first line is the title, "Заявка: …" / "Подробнее: …" lines (in
+// English "Sign up: …" / "Post: …") are buttons, everything else is detail.
 function parts(text: string) {
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   const actions: { kind: string; url: string }[] = [];
   const rest: string[] = [];
   for (const line of lines) {
     const m = ACTION.exec(line);
-    if (m) actions.push({ kind: m[1], url: m[2] });
+    if (m) actions.push({ kind: m[1] === "Заявка" || m[1] === "Sign up" ? "form" : "post", url: m[2] });
     else rest.push(line);
   }
   return { title: rest[0] ?? "", details: rest.slice(1), actions };
@@ -51,23 +51,54 @@ function useAgo() {
   };
 }
 
-// Editing an item in place: its text in a box like the writing form's; Esc or Отмена leaves it as it was.
+// The text in both languages: the box shows one at a time, the site's own first, and both are saved together.
+function TextBox({ value, onChange, rows, onEscape }: { value: NewsText; onChange: (value: NewsText) => void; rows: number; onEscape: () => void }) {
+  const { t, lang } = useLang();
+  const [tab, setTab] = useState<Lang>(lang);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const key = tab === "en" ? "text_en" : "text";
+  const other = tab === "en" ? "text" : "text_en";
+  useEffect(() => { const b = box.current; if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, [tab]);
+  return (
+    <>
+      <div className="news-column-langs" role="group" aria-label={t("Language of the text", "Язык текста")}>
+        {(["ru", "en"] as const).map((l) => (
+          <button key={l} type="button" aria-pressed={tab === l} onClick={() => setTab(l)}>{l === "ru" ? "Русский" : "English"}</button>
+        ))}
+        <small className={value[key].length > NEWS_MAX - 50 ? "is-near" : undefined}>{value[key].length}/{NEWS_MAX}</small>
+      </div>
+      <textarea ref={box} lang={tab} value={value[key]} onChange={(e) => onChange({ ...value, [key]: e.target.value })} maxLength={NEWS_MAX} rows={rows}
+        placeholder={tab === "en" ? "First line is the title…" : "Первая строка — заголовок…"}
+        aria-label={tab === "en" ? t("News text in English", "Текст новости на английском") : t("News text in Russian", "Текст новости на русском")}
+        onKeyDown={(e) => { if (e.key === "Escape") onEscape(); }} />
+      {value[other].trim() && !value[key].trim() && (
+        <small className="news-column-hint">{tab === "en" ? t("Empty: the site in English will show the Russian text.", "Пусто: на английском сайте будет русский текст.")
+          : t("Empty: the site in Russian will show the English text.", "Пусто: на русском сайте будет английский текст.")}</small>
+      )}
+    </>
+  );
+}
+
+const EMPTY: NewsText = { text: "", text_en: "" };
+const trimmed = (v: NewsText): NewsText => ({ text: v.text.trim(), text_en: v.text_en.trim() });
+const written = (v: NewsText) => Boolean(v.text.trim() || v.text_en.trim());
+
+// Editing an item in place: its texts in a box like the writing form's; Esc or Отмена leaves it as it was.
 function EditForm({ item, onSaved, onCancel }: { item: NewsItem; onSaved: (item: NewsItem) => void; onCancel: () => void }) {
   const { t } = useLang();
-  const [text, setText] = useState(item.text);
+  const [value, setValue] = useState<NewsText>({ text: item.text, text_en: item.text_en });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const b = box.current; if (b) { b.focus(); b.setSelectionRange(b.value.length, b.value.length); } }, []);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!text.trim()) return;
-    if (text.trim() === item.text) return onCancel();
+    if (!written(value)) return;
+    const texts = trimmed(value);
+    if (texts.text === item.text && texts.text_en === item.text_en) return onCancel();
     setSaving(true);
     setError("");
     try {
-      onSaved(await editNewsItem(item.id, text.trim()));
+      onSaved(await editNewsItem(item.id, texts));
     } catch (err) {
       setError(err instanceof Error ? err.message : t("Couldn't save it.", "Не удалось сохранить."));
       setSaving(false);
@@ -76,12 +107,10 @@ function EditForm({ item, onSaved, onCancel }: { item: NewsItem; onSaved: (item:
 
   return (
     <form className="news-column-form news-item-edit" onSubmit={save}>
-      <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} maxLength={NEWS_MAX} rows={5}
-        aria-label={t("News text", "Текст новости")} onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }} />
+      <TextBox value={value} onChange={setValue} rows={5} onEscape={onCancel} />
       <div className="news-column-actions">
-        <small className={text.length > NEWS_MAX - 50 ? "is-near" : undefined}>{text.length}/{NEWS_MAX}</small>
         <button type="button" className="news-column-cancel" onClick={onCancel}>{t("Cancel", "Отмена")}</button>
-        <button type="submit" className="suggest-button" disabled={saving || !text.trim()}>
+        <button type="submit" className="suggest-button" disabled={saving || !written(value)}>
           {saving ? t("Saving…", "Сохранение…") : t("Save", "Сохранить")}
         </button>
       </div>
@@ -93,7 +122,7 @@ function EditForm({ item, onSaved, onCancel }: { item: NewsItem; onSaved: (item:
 function Item({ item, canRemove, onRemove, onEdit }: { item: NewsItem; canRemove: boolean; onRemove: () => void; onEdit: () => void }) {
   const { t, lang } = useLang();
   const ago = useAgo();
-  const { title, details, actions } = parts(item.text);
+  const { title, details, actions } = parts(newsText(item, lang));
   const full = new Date(item.created_at).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
   return (
     <article className={`news-item${item.source_url ? " is-channel" : ""}`}>
@@ -116,8 +145,8 @@ function Item({ item, canRemove, onRemove, onEdit }: { item: NewsItem; canRemove
         <div className="news-item-actions">
           {actions.map((a) => (
             <a key={a.url} href={a.url} target="_blank" rel="noopener noreferrer nofollow" title={a.url}
-              className={`news-item-action${a.kind === "Заявка" ? " is-primary" : ""}`}>
-              {a.kind === "Заявка" ? t("Sign up", "Подать заявку") : t("Post", "Пост")} <span aria-hidden>↗</span>
+              className={`news-item-action${a.kind === "form" ? " is-primary" : ""}`}>
+              {a.kind === "form" ? t("Sign up", "Подать заявку") : t("Post", "Пост")} <span aria-hidden>↗</span>
             </a>
           ))}
         </div>
@@ -135,11 +164,10 @@ export function NewsColumn({ initial }: { initial: NewsItem[] | null }) {
   const [items, setItems] = useState<NewsItem[] | null>(initial);
   const [more, setMore] = useState(initial?.length === PAGE);
   const [writing, setWriting] = useState(false);
-  const [text, setText] = useState("");
+  const [value, setValue] = useState<NewsText>(EMPTY);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -148,8 +176,6 @@ export function NewsColumn({ initial }: { initial: NewsItem[] | null }) {
       .catch(() => { if (!controller.signal.aborted) setItems((current) => current ?? []); });
     return () => controller.abort();
   }, []);
-
-  useEffect(() => { if (writing) box.current?.focus(); }, [writing]);
 
   async function loadMore() {
     const last = items?.[items.length - 1];
@@ -161,13 +187,13 @@ export function NewsColumn({ initial }: { initial: NewsItem[] | null }) {
 
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!text.trim()) return;
+    if (!written(value)) return;
     setSaving(true);
     setError("");
     try {
-      const item = await addNewsItem(text.trim());
+      const item = await addNewsItem(trimmed(value));
       setItems((current) => [item, ...(current ?? [])]);
-      setText("");
+      setValue(EMPTY);
       setWriting(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("Couldn't publish.", "Не удалось опубликовать."));
@@ -196,13 +222,10 @@ export function NewsColumn({ initial }: { initial: NewsItem[] | null }) {
       </div>
       {writing && (
         <form className="news-column-form" onSubmit={publish}>
-          <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} maxLength={NEWS_MAX} rows={4}
-            placeholder={t("First line is the title…", "Первая строка — заголовок…")} aria-label={t("News text", "Текст новости")}
-            onKeyDown={(e) => { if (e.key === "Escape") setWriting(false); }} />
+          <TextBox value={value} onChange={setValue} rows={4} onEscape={() => setWriting(false)} />
           <div className="news-column-actions">
-            <small className={text.length > NEWS_MAX - 50 ? "is-near" : undefined}>{text.length}/{NEWS_MAX}</small>
             <button type="button" className="news-column-cancel" onClick={() => { setWriting(false); setError(""); }}>{t("Cancel", "Отмена")}</button>
-            <button type="submit" className="suggest-button" disabled={saving || !text.trim()}>
+            <button type="submit" className="suggest-button" disabled={saving || !written(value)}>
               {saving ? t("Publishing…", "Публикую…") : t("Publish", "Опубликовать")}
             </button>
           </div>

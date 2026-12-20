@@ -1,7 +1,7 @@
 """Short news for the home page's news column: anyone reads them; writers, event organizers and admins write one
-there (plain text, up to MAX_TEXT characters); its author or an admin edits or removes it. Tournament registrations
-announced in Abyss Cup's and House of the Hearth's channels come in by themselves (services/registrations.py).
-Articles are routers/articles.py."""
+there (plain text in Russian, English or both, up to MAX_TEXT characters each); its author or an admin edits or removes
+it. Tournament registrations announced in Abyss Cup's and House of the Hearth's channels come in by themselves, in both
+languages (services/registrations.py). Articles are routers/articles.py."""
 
 from datetime import UTC, datetime
 from typing import Annotated
@@ -21,12 +21,22 @@ MAX_TEXT = 500
 
 
 class NewsIn(BaseModel):
-    text: str = Field(min_length=1, max_length=MAX_TEXT)
+    text: str = Field(default="", max_length=MAX_TEXT)  # in Russian
+    text_en: str | None = Field(default=None, max_length=MAX_TEXT)  # in English; None leaves it as it is
+
+
+def texts(data: NewsIn, kept_en: str = "") -> tuple[str, str]:
+    """The Russian and the English text; one of them is enough."""
+    text, text_en = data.text.strip(), kept_en if data.text_en is None else data.text_en.strip()
+    if not text and not text_en:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Write the news first.")
+    return text, text_en
 
 
 class NewsItemOut(BaseModel):
     id: int
     text: str
+    text_en: str
     author: str  # the writer's nickname, or the channel's name for one added by itself
     author_id: str | None  # None for one added by itself
     source_url: str | None  # the channel's post it came from
@@ -40,6 +50,7 @@ def out(session: SessionDep, rows: list[NewsItem]) -> list[NewsItemOut]:
         NewsItemOut(
             id=r.id,
             text=r.text,
+            text_en=r.text_en,
             author=authors[r.created_by].nickname if r.created_by in authors else (r.source or ""),
             author_id=str(r.created_by) if r.created_by else None,
             source_url=r.source_url,
@@ -82,10 +93,8 @@ def list_news(
     dependencies=[Depends(rate_limit("news-item", 30, 3600, per="user"))],
 )
 def add_news(data: NewsIn, session: SessionDep, user: Annotated[User, Depends(get_current_news_writer)]):
-    text = data.text.strip()
-    if not text:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Write the news first.")
-    row = NewsItem(text=text, created_by=user.id, created_at=datetime.now(UTC))
+    text, text_en = texts(data)
+    row = NewsItem(text=text, text_en=text_en, created_by=user.id, created_at=datetime.now(UTC))
     session.add(row)
     session.commit()
     session.refresh(row)
@@ -108,12 +117,9 @@ def own_item(session: SessionDep, item_id: int, user: User, action: str) -> News
 def edit_news(
     item_id: RowId, data: NewsIn, session: SessionDep, user: Annotated[User, Depends(get_current_news_writer)]
 ):
-    """Its author or an admin changes its text; it keeps its place and date."""
+    """Its author or an admin changes its texts; it keeps its place and date."""
     row = own_item(session, item_id, user, "edit")
-    text = data.text.strip()
-    if not text:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Write the news first.")
-    row.text = text
+    row.text, row.text_en = texts(data, kept_en=row.text_en)
     session.add(row)
     session.commit()
     session.refresh(row)

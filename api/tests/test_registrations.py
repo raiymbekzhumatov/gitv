@@ -120,3 +120,30 @@ def test_older_items_get_an_end_when_read_again(session):
     session.commit()
     assert store_registrations(session, HOTH, [p]) == 0
     assert session.exec(select(NewsItem)).one().ends_at is not None
+
+
+def test_the_item_is_in_english_too():
+    from app.services.registrations import news_text_en
+
+    soup = post(
+        "Открываем регистрацию на Abyss Fast Soup!\nИгры пройдут: 19, 20 и 21 декабря\n"
+        "Регистрация открыта до 19.12, 14:00 МСК",
+        links=("https://forms.gle/abc",),
+    )
+    assert news_text_en(soup, news_text(soup, HOTH, "https://t.me/x/1")).split("\n") == [
+        "Registration is open for Abyss Fast Soup",
+        "Games: 19, 20 and 21 December",
+        "Sign-up closes 19.12, 14:00 MSK",
+        "Sign up: https://forms.gle/abc",
+        "Post: https://t.me/x/1",
+    ]
+    weekend = post(
+        "Регистрация на турнир открыта!\nДаты турнира: с 11.12 по 13.12. Хо-хо-хо\n"
+        "Регистрация закончится 10.12 в 22:00 МСК"
+    )
+    assert news_text_en(weekend, news_text(weekend, HOTH, "https://t.me/x/2")).split("\n") == [
+        "Registration is open for a tournament",
+        "Dates: 11.12 to 13.12",
+        "Sign-up closes 10.12 at 22:00 MSK",
+        "Post: https://t.me/x/2",
+    ]

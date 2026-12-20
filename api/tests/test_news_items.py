@@ -57,3 +57,18 @@ def test_only_the_author_or_an_admin_edits_it(clients):
     assert clients[Role.admin].patch(url, json={"text": "Правка админа"}).json()["text"] == "Правка админа"
     assert clients[Role.writer].patch(url, json={"text": "   "}).status_code == 422
     assert clients[Role.writer].patch("/api/v1/news/999", json={"text": "x"}).status_code == 404
+
+
+def test_news_in_both_languages_or_one(clients):
+    writer = clients[Role.writer]
+    both = writer.post("/api/v1/news", json={"text": " Новость ", "text_en": " News "}).json()
+    assert (both["text"], both["text_en"]) == ("Новость", "News")
+    url = f"/api/v1/news/{both['id']}"
+    # Without the English given, it stays; given empty, it's removed
+    assert writer.patch(url, json={"text": "Правка"}).json()["text_en"] == "News"
+    assert writer.patch(url, json={"text": "Правка", "text_en": ""}).json()["text_en"] == ""
+    english = writer.post("/api/v1/news", json={"text": "", "text_en": "Only English"})
+    assert english.status_code == 201 and english.json()["text"] == ""
+    assert writer.post("/api/v1/news", json={"text": " ", "text_en": " "}).status_code == 422
+    assert writer.patch(url, json={"text": "", "text_en": ""}).status_code == 422
+    assert writer.post("/api/v1/news", json={"text": "ok", "text_en": "x" * 501}).status_code == 422

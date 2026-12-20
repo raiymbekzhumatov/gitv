@@ -179,6 +179,51 @@ def news_text(post: Post, source: Stream, url: str) -> str:
     return f"{text}\n{tail}"
 
 
+# What a detail line says, in English, in this order; a sentence with any Russian left after it is dropped
+ENGLISH = [
+    (re.compile(pattern, re.I), english)
+    for pattern, english in [
+        (r"^(?:игры|турнир)\s+(?:пройдут|пройд[её]т)\s*[:—–-]?\s*", "Games: "),
+        (r"^дат[аы](?:\s+(?:турнира|проведения|фасткапа))?\s*[:—–-]?\s*", "Dates: "),
+        (r"^регистрац\w*\s+(?:открыта\s+до|законч\w*|до)\s*[:—–-]?\s*", "Sign-up closes "),
+        (r"\bс\s+(?=\d)", ""),
+        (r"(?<=\d)\s+по\s+(?=\d)", " to "),
+        (r"(?<=\d)\s+и\s+(?=\d)", " and "),
+        (r"\s+в\s+(?=\d{1,2}:\d\d)", " at "),
+        (r"\bмск\b|\bпо\s+(?:мск|москве)\b", "MSK"),
+        *(
+            (rf"\b{stem}[а-я]*\b", month)
+            for stem, month in zip(
+                MONTHS,
+                "January February March April May June July August September October November December".split(),
+                strict=True,
+            )
+        ),
+    ]
+]
+
+
+def english_line(line: str) -> str:
+    """A detail line in English, as far as it's the usual dates and deadline; "" when nothing of it is."""
+    kept = []
+    for sentence in re.split(r"(?<=[.!?])\s+", line):
+        for pattern, english in ENGLISH:
+            sentence = pattern.sub(english, sentence)
+        if sentence and not re.search(r"[а-яё]", sentence, re.I):
+            kept.append(sentence)
+    return DECOR.sub("", " ".join(kept))
+
+
+def news_text_en(post: Post, text: str) -> str:
+    """The same item in English, from its Russian text: the tournament, the dates and the links."""
+    name = tournament_name(post.text)
+    lines = [f"Registration is open for {name}" if name else "Registration is open for a tournament"]
+    for line in text.split("\n")[1:]:
+        action = re.match(r"(Заявка|Подробнее): (.*)", line)
+        lines.append(f"{'Sign up' if action[1] == 'Заявка' else 'Post'}: {action[2]}" if action else english_line(line))
+    return "\n".join(x for x in lines if x)[:MAX_TEXT]
+
+
 def store_registrations(session: Session, source: Stream, posts: list[Post]) -> int:
     """News items for the channel's fresh registration posts not seen before; returns how many were added. Items
     made before they had an end get one when their post is read again."""
@@ -199,9 +244,15 @@ def store_registrations(session: Session, source: Stream, posts: list[Post]) -> 
             continue
         if ends <= now:
             continue  # the tournament has started already
+        text = news_text(post, source, url)
         session.add(
             NewsItem(
-                text=news_text(post, source, url), source=source.name, source_url=url, created_at=post.at, ends_at=ends
+                text=text,
+                text_en=news_text_en(post, text),
+                source=source.name,
+                source_url=url,
+                created_at=post.at,
+                ends_at=ends,
             )
         )
         session.flush()
