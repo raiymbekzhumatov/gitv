@@ -90,7 +90,8 @@ def preview(
             description=" · ".join(parts),
         )
 
-    snap = snapshot(session)
+    # A player's preview is their Abyss profile; a tournament's or match's may be genshin.nexus's
+    snap = snapshot(session) if kind == "player" else snapshot(session, "full")
     names = display_names(session)
 
     if kind == "player":

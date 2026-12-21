@@ -21,7 +21,7 @@ export type PlayerMatch = {
 };
 export type EloChange = {
   change: number; before: number; after: number; opponent_before: number;
-  score: number; expected: number; k: number; weight: number; kind: "major" | "series" | "fast" | "other" | "aspig" | "nexus" | "media";
+  score: number; expected: number; k: number; weight: number; kind: "major" | "series" | "fast" | "other" | "aspig" | "media" | "stygian";
 };
 export type LastGame = { result: "W" | "L" | "D"; match_id: string; game_no: number; date: string };
 export type Finish = { tournament: { id: string; title: string }; date: string; place: number };
@@ -54,6 +54,9 @@ export type PlayerDetail = PlayerSummary & {
   // Places in the years' top players lists, newest year first: only once out and the list is open (the same for
   // everyone, a super admin included, so the page never shows a place before the list does)
   top_places?: TopPlace[];
+  // Which side this is: the Abyss ("all") or Stygian Onslaught on genshin.nexus ("stygian", its own Elo and
+  // statistics); and which sides the player has games on, for the switch between them
+  mode?: "all" | "stygian"; has_abyss?: boolean; has_stygian?: boolean;
   match_list: PlayerMatch[];
   frequent_opponents: FrequentOpponent[];
 };
@@ -63,19 +66,22 @@ export type FrequentOpponent = {
   meetings: { match_id: string; date: string; tournament: string; games_won: number; games_lost: number; result: "W" | "L" | "D" | "—"; source: "challonge" | "technical" | "time" | null }[];
 };
 
-// "major": only Abyss Cup qualifiers and playoffs and House of the Hearth's Abyss Fight Club count.
-export type Scope = "all" | "major";
+// "major": only Abyss Cup qualifiers and playoffs and House of the Hearth's Abyss Fight Club count. "stygian": the
+// Stygian Onslaught tournaments of genshin.nexus, with an Elo of their own, apart from the Abyss.
+export type Scope = "all" | "major" | "stygian";
 
 export function fetchPlayers(signal?: AbortSignal, scope: Scope = "all") {
   return getJson<PlayerSummary[]>(`/api/v1/players?scope=${scope}`, { signal });
 }
 
-// The player page's filters as its address gives them: majors only, one tournament, a date range (YYYY-MM-DD).
+// The player page's filters as its address gives them: Stygian Onslaught (mode=stygian) or majors only, one
+// tournament, a date range (YYYY-MM-DD).
 export type PlayerFilters = { scope: Scope; tournament: string; since: string; until: string };
 
 export function playerFilters(params: URLSearchParams): PlayerFilters {
   const day = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : "");
-  return { scope: params.get("major") === "1" ? "major" : "all", tournament: params.get("tournament") ?? "", since: day(params.get("since")), until: day(params.get("until")) };
+  const scope: Scope = params.get("mode") === "stygian" ? "stygian" : params.get("major") === "1" ? "major" : "all";
+  return { scope, tournament: params.get("tournament") ?? "", since: day(params.get("since")), until: day(params.get("until")) };
 }
 
 // The API path of a player's details. tournament: limit the statistics to one tournament the player played
@@ -94,6 +100,7 @@ export function fetchPlayer(id: string, signal?: AbortSignal, scope: Scope = "al
   const notFound: Message = tournament ? ["This player didn't play that tournament.", "Игрок не участвовал в этом турнире."]
     : until ? ["No games in tournaments between those dates.", "Нет игр в турнирах за эти даты."]
     : since ? ["No games in tournaments since that date.", "Нет игр в турнирах с этой даты."]
+    : scope === "stygian" ? ["No Stygian Onslaught games.", "Нет игр в Мрачном натиске."]
     : scope === "major" ? ["No games in major tournaments (Abyss Cup qualifiers and playoffs, Abyss Fight Club).", "Нет игр в мейджор-турнирах (квалификации и плей-офф Abyss Cup, Abyss Fight Club)."]
     : ["This player hasn't played an imported match.", "У игрока нет импортированных матчей."];
   return getJson<PlayerDetail>(playerPath(id, { scope, tournament: tournament ?? "", since: since ?? "", until: until ?? "" }), { signal, notFound });
@@ -118,8 +125,9 @@ export type EloPoint = {
 };
 export type EloHistory = { elo: NonNullable<PlayerSummary["elo"]>; points: EloPoint[] };
 
-export function fetchEloHistory(playerId: string, signal?: AbortSignal) {
-  return getJson<EloHistory>(`/api/v1/players/${encodeURIComponent(playerId)}/elo`, { signal, notFound: ["No rated matches.", "Нет рейтинговых матчей."] });
+// stygian: the player's Onslaught rating, apart from the Abyss's.
+export function fetchEloHistory(playerId: string, signal?: AbortSignal, stygian = false) {
+  return getJson<EloHistory>(`/api/v1/players/${encodeURIComponent(playerId)}/elo${stygian ? "?scope=stygian" : ""}`, { signal, notFound: ["No rated matches.", "Нет рейтинговых матчей."] });
 }
 
 // Comparison (GET /api/v1/players/{a}/compare/{b}): both players' statistics and their meetings.
@@ -171,8 +179,9 @@ export type CharacterRoster = {
 };
 
 // since, until (YYYY-MM-DD): only the tournaments that started on or after, on or before those days count.
-export function fetchCharacterRoster(playerId: string, tournament?: string, account?: number, signal?: AbortSignal, since?: string, until?: string) {
+export function fetchCharacterRoster(playerId: string, tournament?: string, account?: number, signal?: AbortSignal, since?: string, until?: string, stygian = false) {
   const params = new URLSearchParams();
+  if (stygian) params.set("scope", "stygian");
   if (tournament) params.set("tournament", tournament);
   if (account) params.set("account", String(account));
   if (since) params.set("since", since);

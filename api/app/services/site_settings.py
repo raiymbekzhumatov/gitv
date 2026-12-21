@@ -33,16 +33,8 @@ class Spec:
 
 
 # Elo weight of each tournament class (services/stats/elo.py tournament_kind); "aspig" is every tournament played
-# on aspig.gg and "nexus" every one on genshin.nexus, whatever its title.
-ELO_WEIGHTS_DEFAULT = {
-    "media": 0.0,
-    "major": 1.0,
-    "series": 0.85,
-    "fast": 0.7,
-    "other": 0.5,
-    "aspig": 0.5,
-    "nexus": 0.5,
-}
+# on aspig.gg, whatever its title. genshin.nexus's Onslaught tournaments have a rating of their own (stats/elo.py).
+ELO_WEIGHTS_DEFAULT = {"media": 0.0, "major": 1.0, "series": 0.85, "fast": 0.7, "other": 0.5, "aspig": 0.5}
 
 SPECS: list[Spec] = [
     Spec(

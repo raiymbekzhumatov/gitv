@@ -67,6 +67,7 @@ from ..match_checks import (
     timers_filled,
     times_count,
 )
+from ..nexus import PREFIX as NEXUS_PREFIX
 from ..player_names import display_names, merges, name_overrides, player_key
 from ..site_settings import is_major
 from ..voided import annulled_drafts, cancelled_match_ids, removed_players
@@ -140,11 +141,16 @@ class Snapshot:
     qualified: dict | None = None  # filled on first use by qualifiers.qualification_results
     bracket_ranks: dict | None = None  # filled on first use by standings.bracket_places
     elo: dict | None = None  # filled on first use by elo.elo_ratings
+    # Which games it counts (see snapshot): "all" and "major" are the Abyss's, "stygian" genshin.nexus's Stygian
+    # Onslaught tournaments, "full" both
+    scope: str = "full"
 
 
 # One snapshot per scope: "all" tournaments, or "major" ones only (see major_tournament_ids), each optionally
-# from a date on. Dated ones are dropped first when there are too many.
+# from a date on; "stygian": genshin.nexus's. All are cut from the "full:" one, which counts every tournament. Dated
+# ones are dropped first when there are too many.
 _cache: dict[str, Snapshot] = {}
+FULL = "full:"
 MAX_CACHED = 8
 _lock = threading.Lock()
 # In the API (see warm_up) new data is built in the background and the snapshot at hand keeps answering until it's
@@ -377,19 +383,22 @@ def snapshot(
     *,
     fresh: bool = False,
 ) -> Snapshot:
-    """scope: "all" or "major"; since, until: count only tournaments that started on or after, on or before these
+    """scope: "all" or "major" (the Abyss's), "stygian" (genshin.nexus's Onslaught) or "full" (both); since,
+    until: count only tournaments that started on or after, on or before these
     dates. fresh: what was just written must be in it (an import going on from it), even if that takes a build."""
     # fresh: the caller's own writes may not be committed yet, and only the database itself knows of those.
     key = data_key(session) if fresh else current_key(session)
     # One build at a time: a page fires several requests at once, and without the lock each of them would build
     # the same snapshot in parallel. The others wait, then find it ready.
     with _lock:
-        kept = _cache.get("all:")
+        kept = _cache.get(FULL)
         if kept is None or (kept.key != key and (fresh or not _build_behind)):
             _cache.clear()
-            _cache["all:"] = build(session, key)
+            _cache[FULL] = build(session, key)
         elif kept.key != key and _building_behind.acquire(blocking=False):
             threading.Thread(target=_build_in_background, args=(session.get_bind(), key), daemon=True).start()
+        if scope == "full":
+            return _cache[FULL]
         return _scoped(session, scope, *span(session, since, until, key))
 
 
@@ -402,7 +411,7 @@ def _build_in_background(engine, key: tuple) -> None:
                 latest = data_key(session)
             with _lock:
                 _cache.clear()
-                _cache["all:"] = built
+                _cache[FULL] = built
             if latest == key:
                 break
             key = latest
@@ -415,26 +424,33 @@ def _build_in_background(engine, key: tuple) -> None:
 def _scoped(session: Session, scope: str, since: date | None, until: date | None) -> Snapshot:
     name = f"{scope}:{since.isoformat() if since else ''}{f':{until.isoformat()}' if until else ''}"
     if name not in _cache:
-        only = major_tournament_ids(session) if scope == "major" else None
+        # The Abyss's scopes leave genshin.nexus's Onslaught tournaments out; "stygian" has only them
+        ids = set(session.exec(select(Tournament.id)))
+        only = {t for t in ids if t.startswith(NEXUS_PREFIX) == (scope == "stygian")}
+        if scope == "major":
+            only &= major_tournament_ids(session)
         if since:
             dated = tournaments_since(session, since)
-            only = dated if only is None else only & dated
+            only &= dated
         if until:
-            dated = tournaments_until(session, until)
-            only = dated if only is None else only & dated
+            only &= tournaments_until(session, until)
         # Cut from the full snapshot in memory: a new date costs milliseconds, not a pass over the database.
-        _cache[name] = restrict(_cache["all:"], only)
+        _cache[name] = restrict(_cache[FULL], only, scope)
         while len(_cache) > MAX_CACHED:
-            _cache.pop(next(n for n in _cache if n not in ("all:", name)))
+            _cache.pop(next(n for n in _cache if n not in (FULL, "all:", name)))
     return _cache[name]
 
 
-def restrict(base: Snapshot, only: set[str]) -> Snapshot:
+def restrict(base: Snapshot, only: set[str], scope: str | None = None) -> Snapshot:
     """The snapshot counting only these tournaments. Who won a match depends on that match alone, so the
-    full snapshot's games and outcomes can simply be filtered."""
+    full snapshot's games and outcomes can simply be filtered. In "stygian" Onslaught times are what is timed, so
+    they count in its time statistics (in the Abyss's they don't: match_checks.times_count)."""
+    scope = scope or base.scope
     players: dict[str, PlayerData] = {}
     for pid, pd in base.players.items():
         games = [g for g in pd.games if base.match_tournament[g.match_id] in only]
+        if scope == "stygian":
+            games = [replace(g, timed=True) for g in games]
         matches = {m: o for m, o in pd.matches.items() if base.match_tournament[m] in only}
         if not games and not matches:
             continue
@@ -464,6 +480,7 @@ def restrict(base: Snapshot, only: set[str]) -> Snapshot:
         challonge_matches={m: c for m, c in base.challonge_matches.items() if m in kept},
         live=base.live & only,
         decided=base.decided & only,
+        scope=scope,
     )
 
 

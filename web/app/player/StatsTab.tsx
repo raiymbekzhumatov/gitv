@@ -96,7 +96,7 @@ export function StatsTab({ player }: { player: PlayerDetail }) {
   const times = player.times;
   return (
     <>
-    <EloChart playerId={player.id} />
+    <EloChart playerId={player.id} stygian={player.mode === "stygian"} />
     <div className="player-columns">
       <aside className="player-column">
         <StatBox title={t("Streaks", "Серии")}>

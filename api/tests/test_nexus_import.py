@@ -219,11 +219,14 @@ def test_matches_are_stored_like_the_sites(session):
     assert (forfeit.winner_id, forfeit.set_by) == ("?Boris", "genshin.nexus")
     assert session.get(Match, "nexus-m4") is None
 
-    snap = snapshot(session, fresh=True)
+    snap = snapshot(session, "stygian", fresh=True)
     assert snap.outcomes["nexus-m1"].winner == "Boris"
     assert snap.outcomes["nexus-m2"].winner == "Dan"
-    # Onslaught times stay out of time statistics, and the Abyss's technical rules don't apply to them
+    # Onslaught stands apart from the Abyss: not in its statistics at all, its times only in its own
+    assert "nexus-m1" not in snapshot(session).outcomes and "Boris" not in snapshot(session).players
     assert not times_count("nexus-m1")
+    assert all(g.timed for g in snap.players["Boris"].games)
+    # and the Abyss's technical rules don't apply to them
     assert technical_drafts(session) == {}
 
 
@@ -233,7 +236,7 @@ def test_a_series_the_site_cannot_tell_goes_to_nexus(session):
     t["bracket"][1]["winnerId"], t["bracket"][1]["winnerName"] = "clara", "Clara"  # nexus says Clara, the times Dan
     run(session, t)
     assert session.get(MatchWinner, "nexus-m2").player_id == "Clara"
-    assert snapshot(session, fresh=True).outcomes["nexus-m2"].winner == "Clara"
+    assert snapshot(session, "stygian", fresh=True).outcomes["nexus-m2"].winner == "Clara"
     assert session.get(MatchWinner, "nexus-m1") is None
 
 

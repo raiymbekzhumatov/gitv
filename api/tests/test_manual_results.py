@@ -233,7 +233,7 @@ def test_winner_set_by_hand_shows_without_waiting_for_the_statistics(session, cl
     setup(session)
     sign_in(Role.event_organizer)
     assert client.get(f"/api/v1/matches/{MATCH}").json()["winner"] == 0  # the snapshot from before
-    built = snapshots._cache["all:"]
+    built = snapshots._cache["full:"]
     started = []
 
     def build_in_background(engine, key):
@@ -244,7 +244,7 @@ def test_winner_set_by_hand_shows_without_waiting_for_the_statistics(session, cl
     monkeypatch.setattr(snapshots, "_build_in_background", build_in_background)
     match = client.put(f"/api/v1/matches/{MATCH}/winner", json={"side": 1}).json()
     assert match["winner"] == 1 and match["result_source"] == "manual"
-    assert snapshots._cache["all:"] is built and len(started) == 1  # the rebuild left to the background
+    assert snapshots._cache["full:"] is built and len(started) == 1  # the rebuild left to the background
     match = client.delete(f"/api/v1/matches/{MATCH}/winner").json()
     assert match["winner"] == 0 and match["result_source"] == "technical"
 

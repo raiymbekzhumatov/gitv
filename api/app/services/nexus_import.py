@@ -244,7 +244,7 @@ def import_tournament(
             select(LiveMatchResult).where(LiveMatchResult.tournament_id == tid, LiveMatchResult.set_by == SET_BY)
         )
     }
-    names = known_players(session, snapshot(session, fresh=True))
+    names = known_players(session, snapshot(session, "full", fresh=True))
     their_names = participant_names(t)
     ties: dict[str, str | None] = {}  # nexus user id -> site player id
 
@@ -604,7 +604,7 @@ def settle_winners(session: Session, expected: dict[str, tuple[str | None, str]]
 
     if not expected:
         return
-    snap = snapshot(session, fresh=True)
+    snap = snapshot(session, "full", fresh=True)
     merged = merges(session)
     for mid, (pid, name) in expected.items():
         side = merged.get(pid, pid) if pid else name

@@ -102,6 +102,7 @@ def character_roster(
     account: int | None = None,
     *,
     only: set[str] | None = None,
+    within: set[str] | None = None,
 ) -> dict:
     """All characters ever in the player's roster (or, with tournament, the ones in that tournament's roster),
     each with: its constellation now (or in that tournament) and every change of it; the tournaments it was in
@@ -110,8 +111,11 @@ def character_roster(
     Over every game account of the player (split_accounts) unless one is given (1-based): then its rosters only, and
     the games of its tournaments only. The split is a guess from the rosters, so nothing is left out by default.
     only: the tournaments of a date range, which snap is limited to; only their rosters count too (the accounts are
-    still told apart over every roster)."""
+    still told apart over every roster). within: the tournaments of one side, the Abyss's or Stygian Onslaught's: the
+    other side's rosters aren't there at all."""
     versions, chars = _rosters(session, player_id)
+    if within is not None:
+        versions = [v for v in versions if v.tournament_id in within]
     accounts = split_accounts(versions, chars, account_five_stars(session))
     number = account if account in range(1, len(accounts) + 1) else None
     if number:

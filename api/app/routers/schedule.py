@@ -34,6 +34,7 @@ from ..schemas.matches import LiveGame
 from ..services import bets
 from ..services.challonge import normalize
 from ..services.darte import draft_url
+from ..services.nexus import PREFIX as NEXUS_PREFIX
 from ..services.organizers import own_organizer_filter
 from ..services.player_names import display_names, merges
 from ..services.stats import elo_ratings, snapshot
@@ -359,11 +360,10 @@ def roster_tournaments(
     picked: dict[str, str] = {}
     for pid in filter(None, players):
         ids = [pid] + [alias for alias, into in merged.items() if into == pid]
-        rows = session.exec(
-            select(PlayerRoster.tournament_id)
-            .where(PlayerRoster.player_id.in_(ids))
-            .order_by(PlayerRoster.last_seen.desc(), PlayerRoster.id.desc())
-        ).all()
+        query = select(PlayerRoster.tournament_id).where(PlayerRoster.player_id.in_(ids))
+        if not (tournament_id or "").startswith(NEXUS_PREFIX):  # an Abyss match shows an Abyss roster
+            query = query.where(PlayerRoster.tournament_id.not_like(f"{NEXUS_PREFIX}%"))
+        rows = session.exec(query.order_by(PlayerRoster.last_seen.desc(), PlayerRoster.id.desc())).all()
         if rows:
             picked[pid] = tournament_id if tournament_id in rows else rows[0]
     titles = dict(

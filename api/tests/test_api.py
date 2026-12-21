@@ -716,7 +716,7 @@ def test_dates_between_the_same_tournaments_share_one_cache_key(client, session)
     assert module.span(session, date(2026, 9, 2), date(2026, 2, 1)) == (date.max, date.min)
 
     def dated_slices():
-        return {name for name in module._cache if name != "all:"}
+        return {name for name in module._cache if name not in ("full:", "all:", "stygian:")}
 
     def character_responses():
         return [name for name in module._responses if name[0] == "characters"]

@@ -197,6 +197,11 @@ class PlayerDetail(PlayerSummary):
     major_titles: list[MajorTitle] = []
     # Places in the years' top players lists, only once out and the list is open, newest year first
     top_places: list[TopPlace] = []
+    # Which side this is: "all" (the Abyss) or "stygian" (genshin.nexus's Onslaught, with its own Elo); and which
+    # sides the player has games on, for the switch between them
+    mode: str = "all"
+    has_abyss: bool = True
+    has_stygian: bool = False
     match_list: list[PlayerMatch]
     # Most met opponents, with the player's record against them
     frequent_opponents: list["FrequentOpponent"]

@@ -146,7 +146,7 @@ def list_unresolved(session: SessionDep, editor: Annotated[User, Depends(get_cur
 def list_live_tournaments(session: SessionDep):
     """Tournaments running on the site now (from its public list, asked for at most once an hour), the ones weighing
     most in the Elo rating first, then the newest; not those whose final already has a winner on Challonge."""
-    ignored = set(session.exec(select(IgnoredTournament.tournament_id))) | snapshot(session).decided
+    ignored = set(session.exec(select(IgnoredTournament.tournament_id))) | snapshot(session, "full").decided
     # The tournament site's, Aspig's running on aspig.gg and genshin.nexus's
     running = live_tournaments() + running_tournaments(session) + nexus_running(session)
     items = [t for t in running if t["_id"] not in ignored]

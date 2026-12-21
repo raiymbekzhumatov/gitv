@@ -2,9 +2,14 @@
 
 Everyone starts at START; a match moves both ratings by K (K_NEW for a player's first NEW_MATCHES matches, then
 K_SETTLED) times the tournament's weight: majors count fully, Abyss Ascend and Abyss New Gen a bit less, fast cups
-less, small organizers and the tournaments of aspig.gg and genshin.nexus half, Abyss Cup Media not at all (by
-default: admins set the weights and classes on the data page, services/site_settings.py). A draw counts half a win.
-Opponents not on the site (a bracket name never tied to a player) are rated too, by that name, but listed nowhere.
+less, small organizers and Aspig's tournaments (aspig.gg) half, Abyss Cup Media not at all (by default: admins set
+the weights and classes on the data page, services/site_settings.py). A draw counts half a win. Opponents not on the
+site (a bracket name never tied to a player) are rated too, by that name, but listed nowhere.
+
+Stygian Onslaught (genshin.nexus's tournaments) has a rating of its own, from the "stygian" snapshot: a player starts
+it at their Abyss rating just before their first Onslaught match (START if they had none), as experienced as they
+were there (K_SETTLED after NEW_MATCHES Abyss matches), and every Onslaught match counts fully (weight 1). The Abyss
+rating never sees Onslaught matches.
 
 As in chess (FIDE), a rating doesn't decay: a player with no match for ACTIVE_DAYS keeps it but counts as inactive,
 and lists ranked by Elo leave them out or put them last.
@@ -72,7 +77,7 @@ class Rating:
 
 def tournament_kind(title: str, organizer: str, major: bool, tournament_id: str = "") -> str:
     """A tournament's class for its weight (elo_weights): aspig (played on aspig.gg, whatever its title), nexus (on
-    genshin.nexus), media,
+    genshin.nexus: no weight in the Abyss rating, rated apart), media,
     major, series (Ascend, New Gen), fast or other."""
     if tournament_id.startswith(ASPIG_PREFIX):
         return "aspig"
@@ -91,7 +96,8 @@ def tournament_kind(title: str, organizer: str, major: bool, tournament_id: str 
 
 
 def class_weight(kind: str) -> float:
-    return float(current().elo_weights[kind])
+    """A class's weight in the Abyss rating; "nexus" (Onslaught, rated apart) has none there."""
+    return float(current().elo_weights.get(kind, 0.0))
 
 
 def weight(title: str, organizer: str, major: bool, tournament_id: str = "") -> float:
@@ -139,22 +145,31 @@ def elo_ratings(session: Session, snap: Snapshot, now: datetime | None = None) -
         (m for m, o in snap.outcomes.items() if o.decided and len(snap.match_sides.get(m, {})) == 2),
         key=lambda m: (snap.match_info[m][0], m),
     )
+    stygian = snap.scope == "stygian"
+    abyss = elo_ratings(session, abyss_snapshot(session), now) if stygian else {}
+    seeded: dict[str, int] = {}  # Abyss matches a player had before their first Onslaught one (for K)
     for mid in matches:
         tid = snap.match_tournament[mid]
-        if tid not in kinds:
-            kinds[tid] = tournament_kind(snap.match_info[mid][1], organizer.get(tid, ""), tid in majors, tid)
-        w = class_weight(kinds[tid])
+        if stygian:
+            kinds[tid], w = "stygian", 1.0
+        else:
+            if tid not in kinds:
+                kinds[tid] = tournament_kind(snap.match_info[mid][1], organizer.get(tid, ""), tid in majors, tid)
+            w = class_weight(kinds[tid])
         if not w:
             continue
         a_side, b_side = list(snap.match_sides[mid])
         a, b = key(a_side), key(b_side)
         if a == b:
             continue
+        for k in (a, b):
+            if stygian and k not in seeded:  # their first Onslaught match: they start where the Abyss left them
+                rating[k], seeded[k] = abyss_start(abyss.get(k), snap.match_info[mid][0])
         winner = snap.outcomes[mid].winner
         sa = 0.5 if winner is None else 1.0 if winner == a_side else 0.0
         ea = 1 / (1 + 10 ** ((rating[b] - rating[a]) / 400))
-        ka = K_NEW if played[a] < NEW_MATCHES else K_SETTLED
-        kb = K_NEW if played[b] < NEW_MATCHES else K_SETTLED
+        ka = K_NEW if played[a] + seeded.get(a, 0) < NEW_MATCHES else K_SETTLED
+        kb = K_NEW if played[b] + seeded.get(b, 0) < NEW_MATCHES else K_SETTLED
         da, db = ka * w * (sa - ea), kb * w * (ea - sa)
         ra, rb = rating[a], rating[b]
         rating[a], rating[b] = ra + da, rb + db
@@ -194,6 +209,20 @@ def elo_ratings(session: Session, snap: Snapshot, now: datetime | None = None) -
         for k in listed
     }
     return snap.elo
+
+
+def abyss_start(r: "Rating | None", before: datetime) -> tuple[float, int]:
+    """A player's Abyss rating and matches played just before this moment: (START, 0) without one."""
+    if r is None:
+        return START, 0
+    steps = [s for s in r.history if s.at < before]
+    return (steps[-1].elo, len(steps)) if steps else (START, 0)
+
+
+def abyss_snapshot(session: Session) -> Snapshot:
+    from .snapshot import snapshot
+
+    return snapshot(session)
 
 
 def tiers(ranked: list[str], rating: dict[str, float]) -> dict[str, str]:

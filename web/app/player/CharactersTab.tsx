@@ -81,7 +81,7 @@ function PickedGames({ c }: { c: OwnedCharacter }) {
 }
 
 // since, until: the page's date range (YYYY-MM-DD); only tournaments that started within it count.
-export function CharactersTab({ playerId, since, until }: { playerId: string; since?: string; until?: string }) {
+export function CharactersTab({ playerId, since, until, stygian = false }: { playerId: string; since?: string; until?: string; stygian?: boolean }) {
   const l = useLang();
   const { t, name, date, count } = l;
   const [tournament, setTournament] = useState("");
@@ -96,11 +96,11 @@ export function CharactersTab({ playerId, since, until }: { playerId: string; si
   useEffect(() => {
     const controller = new AbortController();
     setError("");
-    fetchCharacterRoster(playerId, tournament || undefined, account, controller.signal, since, until)
+    fetchCharacterRoster(playerId, tournament || undefined, account, controller.signal, since, until, stygian)
       .then(setData)
       .catch((err) => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : t("Couldn't load the roster.", "Не удалось загрузить ростер.")); });
     return () => controller.abort();
-  }, [playerId, tournament, account, since, until]);
+  }, [playerId, tournament, account, since, until, stygian]);
 
   const rows = useMemo(() => {
     if (!data) return [];

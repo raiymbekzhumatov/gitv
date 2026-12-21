@@ -245,6 +245,7 @@ export function PlayerPage({ playerId, initial }: { playerId: string; initial: P
   const setTab = (name: Tab) => update({ tab: name === "stats" ? "" : name });
   const { scope, tournament, since, until } = playerFilters(params);
   const major = scope === "major";
+  const stygian = scope === "stygian";
   // The picker's list comes with the player; kept so it stays filled while another tournament loads.
   const [tournaments, setTournaments] = useState<PlayedTournament[]>(initial?.tournament_list ?? []);
   const [player, setPlayer] = useState<PlayerDetail | null>(initial);
@@ -257,11 +258,11 @@ export function PlayerPage({ playerId, initial }: { playerId: string; initial: P
     const controller = new AbortController();
     setPlayer(null);
     setError("");
-    fetchPlayer(playerId, controller.signal, major ? "major" : "all", tournament || undefined, since || undefined, until || undefined)
+    fetchPlayer(playerId, controller.signal, scope, tournament || undefined, since || undefined, until || undefined)
       .then((data) => { setPlayer(data); setTournaments(data.tournament_list); })
       .catch((err) => { if (!controller.signal.aborted) setError(err instanceof Error ? err.message : t("Couldn't load the player.", "Не удалось загрузить игрока.")); });
     return () => controller.abort();
-  }, [playerId, major, tournament, since, until]);
+  }, [playerId, scope, tournament, since, until]);
 
   return (
     <main className="gitv-page">
@@ -270,13 +271,19 @@ export function PlayerPage({ playerId, initial }: { playerId: string; initial: P
         <div className="gitv-content">
           <Brand />
           <div className="player-content">
+            {/* The Abyss and Stygian Onslaught (genshin.nexus) side by side: each its own Elo and statistics. Shown to a
+                player who has Onslaught games; the API opens someone with Onslaught games only on that side. */}
+            {player?.has_stygian && (
+              <ModeSwitch mode={player.mode ?? "all"} hasAbyss={player.has_abyss ?? true}
+                onChange={(mode) => update({ mode: mode === "stygian" ? "stygian" : "", major: "", tournament: "" })} />
+            )}
             <div className="player-scope">
               {tournaments.length > 0 && <TournamentPicker tournaments={tournaments} value={tournament} onChange={(id) => update({ tournament: id })} />}
               {/* A single tournament already narrows everything down, so the majors switch only applies to "all". */}
               {!tournament && <DateFilter kind="since" value={since} max={until} onChange={(day) => update({ since: day })} />}
               {!tournament && <DateFilter kind="until" value={until} min={since} onChange={(day) => update({ until: day })} />}
-              {!tournament && <MajorToggle on={major} onChange={(on) => update({ major: on ? "1" : "" })} />}
-              <Link className="player-compare-link" to={`/player/${playerId}/compare${major ? "?major=1" : ""}`}>{t("Compare", "Сравнить")}</Link>
+              {!tournament && !stygian && player?.mode !== "stygian" && <MajorToggle on={major} onChange={(on) => update({ major: on ? "1" : "" })} />}
+              {player?.mode !== "stygian" && <Link className="player-compare-link" to={`/player/${playerId}/compare${major ? "?major=1" : ""}`}>{t("Compare", "Сравнить")}</Link>}
             </div>
             {error ? <p className="player-box player-message">{error}</p>
               : !player ? <p className="player-box player-message">{t("Loading player…", "Загрузка игрока…")}</p>
@@ -292,7 +299,11 @@ export function PlayerPage({ playerId, initial }: { playerId: string; initial: P
                       {player.elo && (
                         <div className="player-elo">
                           <EloBadge rating={player.elo.rating} rank={player.elo.rank} tier={player.elo.tier} active={player.elo.active} className="is-large" />
-                          <span className="player-label">{player.elo.active ? `${t("Elo", "Эло")} · #${player.elo.rank}` : t("Elo · inactive", "Эло · неактивен")}</span>
+                          <span className="player-label">
+                            {player.mode === "stygian"
+                              ? (player.elo.active ? `${t("Onslaught Elo", "Эло натиска")} · #${player.elo.rank}` : t("Onslaught Elo · inactive", "Эло натиска · неактивен"))
+                              : (player.elo.active ? `${t("Elo", "Эло")} · #${player.elo.rank}` : t("Elo · inactive", "Эло · неактивен"))}
+                          </span>
                         </div>
                       )}
                     </div>
@@ -310,12 +321,32 @@ export function PlayerPage({ playerId, initial }: { playerId: string; initial: P
 
                   {tab === "matches" ? <MatchList player={player} options={options} onChange={update} />
                     : tab === "tournaments" ? <TournamentList player={player} playerId={playerId} />
-                    : tab === "characters" ? <CharactersTab playerId={playerId} since={tournament ? undefined : since || undefined} until={tournament ? undefined : until || undefined} />
+                    : tab === "characters" ? <CharactersTab playerId={playerId} since={tournament ? undefined : since || undefined} until={tournament ? undefined : until || undefined} stygian={player.mode === "stygian"} />
                     : <StatsTab player={player} />}
                 </>}
           </div>
         </div>
       </div>
     </main>
+  );
+}
+
+// The switch between a player's two sides: the Abyss and Stygian Onslaught (genshin.nexus's tournaments), each with an
+// Elo and statistics of its own.
+function ModeSwitch({ mode, hasAbyss, onChange }: { mode: "all" | "stygian"; hasAbyss: boolean; onChange: (mode: "all" | "stygian") => void }) {
+  const { t } = useLang();
+  const options: ["all" | "stygian", string, string, boolean][] = [
+    ["all", t("Spiral Abyss", "Витая Бездна"), t("No Abyss games", "Нет игр в Бездне"), hasAbyss],
+    ["stygian", t("Stygian Onslaught", "Мрачный натиск"), "", true],
+  ];
+  return (
+    <div className="player-mode" role="tablist" aria-label={t("Game mode", "Режим")}>
+      {options.map(([value, label, off, enabled]) => (
+        <button type="button" role="tab" key={value} aria-selected={mode === value} disabled={!enabled} title={enabled ? undefined : off}
+          className={`player-mode-option${mode === value ? " active" : ""}`} onClick={() => mode !== value && onChange(value)}>
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }

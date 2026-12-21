@@ -276,7 +276,7 @@ def rows(session: SessionDep, ids: list[str] | None = None) -> list[TournamentRo
     )
     # Every tournament is read, so events (which need their stages' dates) come out the same for a subset.
     found = session.exec(query).all()
-    snap = snapshot(session)
+    snap = snapshot(session, "full")
     only = {c.tournament_id: c for c in session.exec(select(ChallongeTournament))}
     # A bracket-only tournament with games entered by hand (manual_games) is already among them
     played = {r[0] for r in found}
@@ -448,7 +448,7 @@ def featured(session: SessionDep) -> list[FeaturedTournament]:
     a banner, then the newest; else the latest finished one alone (its banner from fetch-tournaments). The running list
     is the hourly-cached one, so this asks the site for nothing new; a running tournament whose final has a winner on
     Challonge counts as finished."""
-    ignored = set(session.exec(select(IgnoredTournament.tournament_id))) | snapshot(session).decided
+    ignored = set(session.exec(select(IgnoredTournament.tournament_id))) | snapshot(session, "full").decided
     live = sorted(
         (
             t
@@ -480,7 +480,7 @@ def featured(session: SessionDep) -> list[FeaturedTournament]:
                 )
             )
         return sorted(items, key=lambda i: (-weights[i.id], not i.image))  # stable: the newest first among equals
-    still_live = snapshot(session).live
+    still_live = snapshot(session, "full").live
     latest = next((r for r in rows(session) if r.id not in still_live), None)
     if latest is None:
         return []
@@ -525,7 +525,8 @@ def read_tournament(tournament_id: str, session: SessionDep):
     found = rows(session, [tournament_id])
     if not found:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such tournament.")
-    snap = snapshot(session)
+    # An Onslaught tournament (genshin.nexus) has its own statistics, apart from the Abyss's
+    snap = snapshot(session, "stygian" if tournament_id.startswith(NEXUS_PREFIX) else "all")
     stats = tournament_stats(snap, members or tournament_id)
     pool = tournament_pool(session, members or [tournament_id])
     agent_ids = {c["character"] for c in stats["picks"] + stats["bans"] + pool["characters"]}
@@ -629,7 +630,7 @@ def remove_player(
     leave its table (services/voided.py), until put back. player_id: the table's player id. An admin or its
     organizer only."""
     runnable(session, tournament_id, editor)
-    pd = snapshot(session).players.get(player_id)
+    pd = snapshot(session, "full").players.get(player_id)
     if pd is None or tournament_id not in pd.tournaments:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such player in this tournament.")
     voided.remove_player(session, tournament_id, player_id, pd.name, editor.nickname)

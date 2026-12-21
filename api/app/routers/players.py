@@ -8,7 +8,7 @@ from pydantic import TypeAdapter
 from sqlmodel import func, select
 
 from ..database import SessionDep
-from ..models import Agent, PlayerRoster
+from ..models import Agent, PlayerRoster, Tournament
 from ..rate_limit import rate_limit
 from ..schemas.players import (
     Champion,
@@ -19,6 +19,7 @@ from ..schemas.players import (
     PlayerSummary,
     RosterVersion,
 )
+from ..services.nexus import PREFIX as NEXUS_PREFIX
 from ..services.player_names import display_names, merges
 from ..services.player_views import elo_info, major_titles, roster_versions, top_places
 from ..services.roster_stats import character_roster
@@ -43,10 +44,16 @@ STATS_LIMIT = rate_limit("stats", 120, 60)
 Scope = Annotated[
     str,
     Query(
-        pattern="^(all|major)$",
-        description="major: Abyss Cup qualifiers and playoffs and the numbered Abyss Fight Club events only",
+        pattern="^(all|major|stygian)$",
+        description="major: Abyss Cup qualifiers and playoffs and the numbered Abyss Fight Club events only; "
+        "stygian: genshin.nexus's Stygian Onslaught tournaments, with their own Elo, apart from the Abyss",
     ),
 ]
+
+
+def base_scope(scope: str) -> str:
+    """The whole of a scope's side: the Abyss ("all") or Stygian Onslaught ("stygian"), each with its own Elo."""
+    return "stygian" if scope == "stygian" else "all"
 
 
 @router.get("", response_model=list[PlayerSummary], dependencies=[Depends(STATS_LIMIT)])
@@ -55,7 +62,7 @@ def list_players(session: SessionDep, scope: Scope = "all"):
 
     def body() -> bytes:
         snap = snapshot(session, scope)
-        elo = elo_ratings(session, snapshot(session))
+        elo = elo_ratings(session, snapshot(session, base_scope(scope)))
         rows = sorted(
             ({**summary(p), "elo": elo_info(elo.get(p.id))} for p in snap.players.values()),
             key=lambda p: -p["matches"],
@@ -90,7 +97,11 @@ def read_player(
     ignored). since, until: count only tournaments that started on or after, on or before these dates (whole
     tournaments, so places hold). A merged-away account opens the player it was merged into."""
     player_id = merges(session).get(player_id, player_id)
-    everything = snapshot(session)
+    has_abyss = player_id in snapshot(session).players
+    has_stygian = player_id in snapshot(session, "stygian").players
+    if scope != "stygian" and not has_abyss and has_stygian:
+        scope = "stygian"  # someone who has only played Onslaught opens on it
+    everything = snapshot(session, base_scope(scope))
     snap = everything if tournament else snapshot(session, scope, since, until)
     pd = snap.players.get(player_id)
     if pd is None:
@@ -143,8 +154,11 @@ def read_player(
         "elo": elo_info(rating),
         "tournament_list": tournament_list,
         "tournament": tournament,
-        "major_titles": major_titles(session, everything, player_id),
+        "major_titles": major_titles(session, everything, player_id) if scope != "stygian" else [],
         "top_places": top_places(session, player_id),
+        "mode": base_scope(scope),
+        "has_abyss": has_abyss,
+        "has_stygian": has_stygian,
     }
 
 
@@ -161,10 +175,11 @@ def read_rosters(player_id: str, tournament_id: str, session: SessionDep):
 
 
 @router.get("/{player_id}/elo", response_model=EloHistory)
-def player_elo(player_id: str, session: SessionDep):
-    """The player's Elo after each of their rated matches, for the chart on their page (see stats.elo)."""
+def player_elo(player_id: str, session: SessionDep, scope: Scope = "all"):
+    """The player's Elo after each of their rated matches, for the chart on their page (see stats.elo); scope
+    "stygian": their Onslaught rating."""
     player_id = merges(session).get(player_id, player_id)
-    snap = snapshot(session)
+    snap = snapshot(session, base_scope(scope))
     r = elo_ratings(session, snap).get(player_id)
     if r is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No rated matches.")
@@ -201,24 +216,29 @@ def read_characters(
     account: int | None = None,
     since: date | None = None,
     until: date | None = None,
+    scope: Scope = "all",
 ):
     """Every character ever in the player's rosters (or in one tournament's roster; with account, in that game
     account's rosters, with the games of its tournaments only) with
     the player's statistics on it and its constellation changes. since, until: only the tournaments that started on
     or after, on or before these dates count, for the rosters and the games both."""
     player_id = merges(session).get(player_id, player_id)
-    snap = snapshot(session)
+    side = base_scope(scope)
+    snap = snapshot(session, side)
     if player_id not in snap.players:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such player.")
+    # The Abyss's rosters, or Onslaught's: genshin.nexus's tournaments on one side only
+    ids = set(session.exec(select(Tournament.id)))
+    within = {t for t in ids if t.startswith(NEXUS_PREFIX) == (side == "stygian")}
     only = None
     if since or until:
         since, until = span(session, since, until)
-        snap = snapshot(session, "all", since, until)
+        snap = snapshot(session, side, since, until)
         only = tournaments_since(session, since) if since else None
         if until:
             dated = tournaments_until(session, until)
             only = dated if only is None else only & dated
-    data = character_roster(session, snap, player_id, tournament, account, only=only)
+    data = character_roster(session, snap, player_id, tournament, account, only=only, within=within)
     if tournament and not any(t["id"] == tournament for t in data["tournaments"]):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="No roster for this player in that tournament."
@@ -244,7 +264,7 @@ def compare_players(player_id: str, other_id: str, session: SessionDep, scope: S
     and playoffs and the numbered Abyss Fight Club events only)."""
     merged = merges(session)
     player_id, other_id = merged.get(player_id, player_id), merged.get(other_id, other_id)
-    everything = snapshot(session)
+    everything = snapshot(session, base_scope(scope))
     for pid in (player_id, other_id):
         if pid not in everything.players:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such player.")

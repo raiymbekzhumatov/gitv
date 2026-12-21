@@ -375,11 +375,19 @@ bosses' times plus what their restarts cost (the draft system's `restartPenaltie
 two rooms; the eight picks (two squads) carry constellation, level, weapon and refinement, and both boxes are rosters.
 A game goes to the lower time; a series at 1:1 to nexus's winner (the lower total), set as `matchwinner` with source
 `genshin.nexus` where the site's rule says otherwise. A match decided without a game (a no-show) is a technical win
-(`livematchresult` set by `genshin.nexus`). Onslaught times aren't Abyss times: they stay out of every time statistic
-(`match_checks.times_count`), the Abyss's technical-defeat rules don't apply, and the match and tournament pages leave
-out the Abyss of their dates. Results, picks, bans, places and Elo count; the Elo class is `nexus`, weight 0.5 by
-default. Players are tied by nexus's display name, then their Discord name; characters and weapons by English name
-(the Traveler by element), and one the catalog doesn't know yet is written in once it has it.
+(`livematchresult` set by `genshin.nexus`). Players are tied by nexus's display name, then their Discord name;
+characters and weapons by English name (the Traveler by element), and one the catalog doesn't know yet is written in
+once it has it.
+
+Onslaught stands apart from the Abyss, which the site stays about. The statistics snapshot is built once over
+everything (scope `full`) and cut in two: `all` and `major` are the Abyss's and never see a `nexus-` tournament (Elo,
+players, champions, characters, the matches list, the stream API), and `stygian` has only them, its times counted
+(in the Abyss's they never are: `match_checks.times_count`). Onslaught has an Elo of its own: a player starts it at
+their Abyss rating just before their first Onslaught match (1500 for a newcomer), as experienced as they were there
+(K 20 after 10 Abyss matches), and every Onslaught match counts fully. A player's page switches between the two
+(`?mode=stygian`, `scope=stygian` in the API): Elo, chart, records, matches, tournaments and characters, each side's
+own; someone with Onslaught games only opens on it. An Onslaught tournament's and match's pages use its side and
+leave out the Abyss of their dates; the tournaments list and the home page's live tournaments still show them.
 
 ### Draft links
 

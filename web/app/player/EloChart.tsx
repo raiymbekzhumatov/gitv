@@ -37,7 +37,7 @@ type View = [number, number];
 
 // The player's Elo over time: one line, a dashed 1500 start, the peak marked; hover shows the match, a click opens it.
 // Pinch (or Ctrl + wheel) zooms, dragging pans, the buttons zoom and reset.
-export function EloChart({ playerId }: { playerId: string }) {
+export function EloChart({ playerId, stygian = false }: { playerId: string; stygian?: boolean }) {
   const { t, date, locale } = useLang();
   const navigate = useNavigate();
   const clip = useId();
@@ -53,9 +53,9 @@ export function EloChart({ playerId }: { playerId: string }) {
     setData(undefined);
     setView(null);
     setHover(null);
-    fetchEloHistory(playerId, controller.signal).then(setData).catch(() => { if (!controller.signal.aborted) setData(null); });
+    fetchEloHistory(playerId, controller.signal, stygian).then(setData).catch(() => { if (!controller.signal.aborted) setData(null); });
     return () => controller.abort();
-  }, [playerId]);
+  }, [playerId, stygian]);
 
   useEffect(() => {
     if (!box.current) return;

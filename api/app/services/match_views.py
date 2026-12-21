@@ -69,6 +69,7 @@ from .match_checks import (
     technical_game,
     timers_filled,
 )
+from .nexus import PREFIX as NEXUS_PREFIX
 from .organizers import can_run_tournament, organizer_resolver, tournament_organizer_id
 from .player_names import display_names, merges, player_key, shown_name
 from .stats import Snapshot, snapshot, tournament_standings
@@ -111,6 +112,8 @@ def filtered(query, q: str, tournament: str | list[str] | None):
         query = query.where(Match.tournament_id.in_(tournament))
     elif tournament:
         query = query.where(Match.tournament_id == tournament)
+    else:  # the site's matches list is the Abyss's: genshin.nexus's Onslaught matches open from their tournament
+        query = query.where(Match.tournament_id.not_like(f"{NEXUS_PREFIX}%"))
     if q.strip():
         like = f"%{q.strip().lower()}%"
         renamed = select(PlayerName.user_id).where(func.lower(PlayerName.name).like(like))
@@ -299,7 +302,7 @@ def match_page(session: Session, q: str, tournament: str | None, limit: int, off
         .offset(offset)
         .limit(limit)
     ).all()
-    snap = snapshot(session)
+    snap = snapshot(session, "full")
     return MatchPage(items=summaries(session, list(page), snap), total=total)
 
 
@@ -314,7 +317,7 @@ def grouped_page(session: Session, q: str, tournament: str | None, limit: int, o
     ).all()
     groups = []
     page_organizers = organizers(session, [r[0] for r in rows[offset : offset + limit]])
-    snap = snapshot(session)
+    snap = snapshot(session, "full")
     places = {s["tournament"]["id"]: s["places"] for s in tournament_standings(snap)}
     for tournament_id, count, last in rows[offset : offset + limit]:
         t = session.get(Tournament, tournament_id)
@@ -344,7 +347,7 @@ def grouped_page(session: Session, q: str, tournament: str | None, limit: int, o
 
 def unresolved_matches(session: Session, editor: User) -> list[UnresolvedMatch]:
     """Matches without a result in the tournaments the editor runs, newest first, each with why it has none."""
-    snap = snapshot(session)
+    snap = snapshot(session, "full")
     names = display_names(session)
     games: dict[str, list] = defaultdict(list)
     for pid, pd in snap.players.items():
@@ -400,7 +403,8 @@ def live_matches(session: Session, tournament: str | None) -> list[LiveMatchOut]
         query = query.where(LiveMatch.tournament_id == tournament)
     merged, names = merges(session), display_names(session)
     # Matches the tournament's Challonge bracket decided though they weren't played here aren't waiting any more.
-    decided = {(cm.tournament_id, frozenset(cm.games_won)) for cm in snapshot(session).challonge_matches.values()}
+    bracket = snapshot(session, "full").challonge_matches.values()
+    decided = {(cm.tournament_id, frozenset(cm.games_won)) for cm in bracket}
     resolved = set(session.exec(select(LiveMatchResult.id)))  # by hand, whatever the result
     out = []
     for m in session.exec(query):
@@ -437,7 +441,7 @@ def live_matches(session: Session, tournament: str | None) -> list[LiveMatchOut]
 def challonge_match_detail(session: Session, match_id: str) -> MatchDetail | None:
     """A match of a Challonge-only tournament, from its bracket: the two sides, the score and the winner; None for no
     such match."""
-    snap = snapshot(session)
+    snap = snapshot(session, "full")
     cm = snap.challonge_matches.get(match_id)
     if cm is None:
         return None
@@ -536,7 +540,7 @@ def match_detail(session: Session, m: Match, snap: Snapshot | None = None) -> Ma
     voided = set(annulled) | ({d.id for d in drafts} if whole else set())
     removed = has_removed(players, merged, removed_players(session, [m.tournament_id]).get(m.tournament_id, set()))
     scored = score_match(
-        m, drafts, players, rooms, merged, snap or snapshot(session), by_hand, defeats, voided, removed
+        m, drafts, players, rooms, merged, snap or snapshot(session, "full"), by_hand, defeats, voided, removed
     )
     sides = scored.sides(names, merged)
 

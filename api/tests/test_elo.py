@@ -62,3 +62,28 @@ def test_level_with_a_tiers_last_place_is_in_it():
     t = tiers(list(rating), rating)
     assert [t[k] for k in ("p1", "p2", "p3")] == ["gold", "silver", "bronze"]
     assert t["p10"] == t["p11"] == "top10" and t["p12"] == "top30"
+
+
+def test_stygian_rating_starts_where_the_abyss_left_each_player(session, monkeypatch):
+    """Onslaught (genshin.nexus) is rated apart: a player starts it at their Abyss rating just before their first
+    Onslaught match, as experienced as they were there; a newcomer at START. Every match counts fully."""
+    from app.services.stats import elo
+
+    # a has 12 Abyss matches (all won) before the Onslaught tournament and one after it, which doesn't count there
+    abyss = make_snapshot(
+        [("a", f"?x{n}", "a", NOW - timedelta(days=30 - n), "Fast Soup") for n in range(12)]
+        + [("a", "?late", "a", NOW, "Fast Soup")]
+    )
+    monkeypatch.setattr(elo, "abyss_snapshot", lambda session: abyss)
+    before = elo_ratings(session, abyss, NOW)["a"].history[11].elo
+
+    stygian = make_snapshot([("a", "n", "n", NOW - timedelta(days=5), "Nexus LeyLine")])
+    stygian.scope = "stygian"
+    r = elo_ratings(session, stygian, NOW)
+    (step,) = r["a"].history
+    assert step.before == before and step.k == 20  # settled: 12 Abyss matches
+    assert (step.weight, step.kind) == (1.0, "stygian")
+    (newcomer,) = r["n"].history
+    assert newcomer.before == START and newcomer.k == 40
+    assert r["a"].matches == 1  # their Onslaught matches only
+    assert step.change == -20 * step.expected  # lost at K 20, weight 1
