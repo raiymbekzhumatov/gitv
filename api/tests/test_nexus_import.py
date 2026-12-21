@@ -307,3 +307,55 @@ def test_sync_reads_the_public_api_and_skips_a_finished_tournament(session):
         paths.clear()
         sync_nexus(session, client)
     assert paths == ["/api/tournaments"]  # finished and stored: not asked for again
+
+
+def test_the_owner_is_told_once_when_nexus_keeps_failing_and_once_when_it_works_again(session, tmp_path, monkeypatch):
+    from app.services import sync as sync_service
+
+    monkeypatch.setattr(sync_service, "STATE_FILE", tmp_path / "state.json")
+    told: list[str] = []
+    calls = {"down": True}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if calls["down"]:
+            return httpx.Response(403, json={"error": "Forbidden"})
+        return httpx.Response(200, json=[])
+
+    def client():
+        return NexusClient(transport=httpx.MockTransport(answer), pause=0)
+
+    # A failure or two is nexus down for a moment: nobody is told
+    for _ in range(2):
+        assert sync_service.import_nexus_matches(session, client, told.append)[0].startswith("nexus: ")
+    assert told == []
+    # The third in a row is told, once, with the error
+    for _ in range(3):
+        sync_service.import_nexus_matches(session, client, told.append)
+    assert len(told) == 1 and "403" in told[0] and "genshin.nexus" in told[0]
+    # Working again: told so, and a later failure counts from nothing
+    calls["down"] = False
+    assert sync_service.import_nexus_matches(session, client, told.append) == []
+    assert len(told) == 2 and "снова работает" in told[1]
+    assert sync_service.import_nexus_matches(session, client, told.append) == []
+    assert len(told) == 2
+    calls["down"] = True
+    sync_service.import_nexus_matches(session, client, told.append)
+    assert len(told) == 2
+
+
+def test_a_failed_telling_is_tried_again_next_sync(session, tmp_path, monkeypatch):
+    from app.services import sync as sync_service
+
+    monkeypatch.setattr(sync_service, "STATE_FILE", tmp_path / "state.json")
+
+    def client():
+        return NexusClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)), pause=0)
+
+    def broken(text):
+        raise RuntimeError("no Telegram login")
+
+    for _ in range(3):
+        sync_service.import_nexus_matches(session, client, broken)
+    told: list[str] = []
+    sync_service.import_nexus_matches(session, client, told.append)
+    assert len(told) == 1

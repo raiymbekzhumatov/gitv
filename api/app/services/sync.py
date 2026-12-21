@@ -274,9 +274,27 @@ def repair_aspig_characters(session: Session) -> int:
     return repair_characters(session)
 
 
-def import_nexus_matches(session: Session) -> list[str]:
+# genshin.nexus failing this many syncs in a row (hourly: about three hours) is told to the owner, once; a single
+# failure is most likely the site being down for a moment
+NEXUS_FAILURES_TOLD = 3
+
+
+def nexus_broken_message(error: str) -> str:
+    return (
+        f"gitv: импорт турниров genshin.nexus не работает уже {NEXUS_FAILURES_TOLD} синка подряд (около "
+        f"{NEXUS_FAILURES_TOLD} ч).\n\nОшибка: {error[:300]}\n\n"
+        "Скорее всего, nexus закрыл зрительский доступ к драфтам или поменял API (services/nexus.py). Подробности: "
+        "journalctl -u gitv-api | grep nexus. Когда импорт снова заработает, придёт ещё одно сообщение."
+    )
+
+
+NEXUS_BACK_MESSAGE = "gitv: импорт турниров genshin.nexus снова работает."
+
+
+def import_nexus_matches(session: Session, client_factory=None, notify=tell_owner) -> list[str]:
     """genshin.nexus's new finished matches (services/nexus_import.py), and characters the catalog has gained since
-    written into its games that named them; the errors."""
+    written into its games that named them; the errors. After NEXUS_FAILURES_TOLD failing syncs in a row the owner is
+    told once (notify), and once more when it works again."""
     from .nexus import NexusClient
     from .nexus_import import repair_characters, sync_nexus
 
@@ -285,16 +303,41 @@ def import_nexus_matches(session: Session) -> list[str]:
         repaired = repair_characters(session)
         if repaired:
             log.info("nexus: %d games given characters the catalog lacked before", repaired)
-        with NexusClient() as client:
+        with (client_factory or NexusClient)() as client:
             found = sync_nexus(session, client)
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as e:
         session.rollback()
+        nexus_failed(str(e), notify)
         return [f"nexus: {e}"]
+    nexus_worked(notify)
     if found.matches or found.forfeits:
         log.info("nexus: %d matches, %d forfeits added", found.matches, found.forfeits)
     if found.unknown_characters:
         errors.append(f"nexus: not in the catalog yet: {', '.join(sorted(found.unknown_characters))}")
     return errors
+
+
+def nexus_failed(error: str, notify) -> None:
+    state = read_state()
+    failures = state.get("nexus_failures", 0) + 1
+    write_state(nexus_failures=failures)
+    if failures >= NEXUS_FAILURES_TOLD and not state.get("nexus_told_broken"):
+        try:
+            notify(nexus_broken_message(error))
+            write_state(nexus_told_broken=True)
+        except Exception as told:  # noqa: BLE001 - told next sync instead
+            log.warning("nexus import keeps failing and its owner couldn't be told: %s", told)
+
+
+def nexus_worked(notify) -> None:
+    state = read_state()
+    if state.get("nexus_told_broken"):
+        try:
+            notify(NEXUS_BACK_MESSAGE)
+        except Exception as told:  # noqa: BLE001 - nothing to retry: it works again
+            log.warning("nexus import works again and its owner couldn't be told: %s", told)
+    if state.get("nexus_failures") or state.get("nexus_told_broken"):
+        write_state(nexus_failures=0, nexus_told_broken=False)
 
 
 def import_aspig_matches(session: Session) -> list[str]:
