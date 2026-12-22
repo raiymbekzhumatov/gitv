@@ -265,7 +265,7 @@ const TOP_ROWS = 6;
 function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
   const [top, setTop] = useState<Latest | null>(initial);
   const [now, setNow] = useState(() => Date.now());
-  const { t, locale, lang } = useLang();
+  const { t, locale, lang, timeZone } = useLang();
   useEffect(() => {
     const controller = new AbortController();
     const load = () => fetchLatest(controller.signal).then(setTop).catch(() => {});
@@ -310,7 +310,7 @@ function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
       ))}
       {newest.length > TOP_ROWS && <div className="gitv-row"><small>{t(`and ${newest.length - TOP_ROWS} more`, `и ещё ${newest.length - TOP_ROWS}`)}</small></div>}
       {top.next_at && (
-        <div className="home-top-next" title={new Date(top.next_at).toLocaleString(locale)}>
+        <div className="home-top-next" title={new Date(top.next_at).toLocaleString(locale, { timeZone })}>
           <span><i className="home-top-dot" aria-hidden="true" />{nextLabel}</span><b>{t("in", "через")} {untilText(top.next_at, now, t)}</b>
         </div>
       )}
@@ -333,7 +333,7 @@ function TodaysMatches({ initial }: { initial: HomeInitial["today"] }) {
   const [streams, setStreams] = useState<StreamDay[]>(initial.streams ?? []);
   // On air now, for the player under the matches
   const [onAir, setOnAir] = useState<LiveStream[]>(initial.onAir ?? []);
-  const { t, locale } = useLang();
+  const { t, locale, timeZone } = useLang();
   const user = useCurrentUser();
   const editor = isPlayerEditor(user);
   const price = (odds: Odds | undefined, side: 0 | 1) => odds && (
@@ -360,7 +360,7 @@ function TodaysMatches({ initial }: { initial: HomeInitial["today"] }) {
     return () => { controller.abort(); window.clearInterval(timer); };
   }, []);
 
-  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  const time = (iso: string) => new Date(iso).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", timeZone });
   const player = (p: ScheduledMatch["player1"], won = false) => (
     <>
       {p.id ? <Link to={`/player/${p.id}`} className={`gitv-row-link${won ? " gitv-winner" : ""}`}><Nick id={p.id} name={p.name} /></Link>
@@ -421,7 +421,7 @@ function TodaysMatches({ initial }: { initial: HomeInitial["today"] }) {
             <div className="gitv-row gitv-match" key={m.id}>
               {room(m.id, m.player1.name, m.player2.name)}
               <div className="gitv-matchline"><span>{player(m.player1)}{price(m.odds, 0)}</span>
-                <b>{new Date(m.starts_at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}</b></div>
+                <b>{new Date(m.starts_at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", timeZone })}</b></div>
               <div className="gitv-matchline"><span>{player(m.player2)}{price(m.odds, 1)}</span></div>
               <small className="gitv-champion-tournament">{m.tournament_title}</small>
             </div>
@@ -516,7 +516,7 @@ function LiveTournaments({ initial }: { initial: HomeInitial["live"] }) {
 function RecentChampions({ initial }: { initial: HomeInitial["champions"] }) {
   const [champions, setChampions] = useState<Champion[] | null>(initial);
   const [failed, setFailed] = useState(false);
-  const { t, locale } = useLang();
+  const { t, locale, timeZone } = useLang();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -540,7 +540,7 @@ function RecentChampions({ initial }: { initial: HomeInitial["champions"] }) {
               </span>
             </div>
           ))}
-      <div className="gitv-foot"><Link to="/players" className="gitv-row-link">{t("All players", "Все игроки")}</Link>{champions?.length ? <><br />{t("Updated", "Обновлено")}: {new Date(champions[0].date).toLocaleDateString(locale, { day: "2-digit", month: "short" })}</> : null}</div>
+      <div className="gitv-foot"><Link to="/players" className="gitv-row-link">{t("All players", "Все игроки")}</Link>{champions?.length ? <><br />{t("Updated", "Обновлено")}: {new Date(champions[0].date).toLocaleDateString(locale, { day: "2-digit", month: "short", timeZone })}</> : null}</div>
     </Card>
   );
 }

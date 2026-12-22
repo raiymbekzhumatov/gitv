@@ -49,6 +49,22 @@ for (const p of pages) {
   });
 }
 
+// The server writes dates in one zone, the browser in the visitor's: the page must take over the server's text without
+// an error (React 418) and then show the visitor's own day. The smoke matches are at noon UTC on 1 May.
+test.describe("a visitor whose day is another", () => {
+  test.use({ timezoneId: "Pacific/Kiritimati" }); // UTC+14
+
+  for (const path of ["/", "/player/smoke-p1", "/tournaments"]) {
+    test(`dates on ${path}`, async ({ page }) => {
+      const errors = watchErrors(page);
+      await page.goto(path);
+      await expect(page.getByText("02.05.2026").first()).toBeAttached();
+      await page.waitForLoadState("networkidle");
+      expect(errors).toEqual([]);
+    });
+  }
+});
+
 // The constellation table is a grid whose lines are display: contents; on phones its columns once slid out of
 // line. Seven lines (C0–C6), each on a row of its own.
 test("constellation table keeps seven rows", async ({ page }, info) => {

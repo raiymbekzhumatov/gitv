@@ -37,8 +37,8 @@ function Paragraphs({ text, className }: { text: string; className?: string }) {
 }
 
 function useWhen() {
-  const { locale } = useLang();
-  return (iso: string) => new Date(iso).toLocaleString(locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  const { locale, timeZone } = useLang();
+  return (iso: string) => new Date(iso).toLocaleString(locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone });
 }
 
 // Renders the page again every so often, for the countdown and for places coming out while it's open. The time

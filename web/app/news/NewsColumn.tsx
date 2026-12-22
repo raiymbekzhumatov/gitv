@@ -38,7 +38,7 @@ function parts(text: string) {
 }
 
 function useAgo() {
-  const { lang, t } = useLang();
+  const { lang, t, timeZone } = useLang();
   const locale = lang === "ru" ? "ru-RU" : "en-GB";
   return (iso: string) => {
     const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -47,7 +47,7 @@ function useAgo() {
     if (minutes < 60) return rel.format(-minutes, "minute");
     if (minutes < 24 * 60) return rel.format(-Math.round(minutes / 60), "hour");
     if (minutes < 7 * 24 * 60) return rel.format(-Math.round(minutes / 1440), "day");
-    return new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short" });
+    return new Date(iso).toLocaleDateString(locale, { day: "numeric", month: "short", timeZone });
   };
 }
 
@@ -120,10 +120,10 @@ function EditForm({ item, onSaved, onCancel }: { item: NewsItem; onSaved: (item:
 }
 
 function Item({ item, canRemove, onRemove, onEdit }: { item: NewsItem; canRemove: boolean; onRemove: () => void; onEdit: () => void }) {
-  const { t, lang } = useLang();
+  const { t, lang, timeZone } = useLang();
   const ago = useAgo();
   const { title, details, actions } = parts(newsText(item, lang));
-  const full = new Date(item.created_at).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+  const full = new Date(item.created_at).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone });
   return (
     <article className={`news-item${item.source_url ? " is-channel" : ""}`}>
       <header className="news-item-head">

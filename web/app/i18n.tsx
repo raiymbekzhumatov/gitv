@@ -2,7 +2,7 @@
 // the choice is kept in a cookie and wins from then on, and either way the server renders the right one straight away.
 // Strings sit where they're used as t("English", "Русский") pairs.
 
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRevalidator } from "react-router";
 
 export type Lang = "en" | "ru";
@@ -16,7 +16,14 @@ export function requestLang(request: Request): Lang {
   return /^\s*ru\b/i.test(request.headers.get("Accept-Language") ?? "") ? "ru" : "en";
 }
 
-type LangState = { lang: Lang; setLang: (lang: Lang) => void };
+// The server doesn't know the visitor's time zone, and the browser's first render must repeat the server's text exactly
+// (React error 418 otherwise): both write times in this zone, and right after that the page turns to the visitor's own.
+const FIRST_RENDER_ZONE = "Europe/Moscow";
+const never = () => () => {};
+const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+// timeZone: for every toLocale*String of a time; undefined is the visitor's own.
+type LangState = { lang: Lang; setLang: (lang: Lang) => void; timeZone?: string };
 const LangContext = createContext<LangState>({ lang: "en", setLang: () => {} });
 
 export function LangProvider({ initial, children }: { initial: Lang; children: ReactNode }) {
@@ -26,7 +33,8 @@ export function LangProvider({ initial, children }: { initial: Lang; children: R
     document.documentElement.lang = next;
     setState(next);
   }, []);
-  const value = useMemo(() => ({ lang, setLang }), [lang, setLang]);
+  const timeZone = useSyncExternalStore<string | undefined>(never, () => undefined, () => FIRST_RENDER_ZONE);
+  const value = useMemo(() => ({ lang, setLang, timeZone }), [lang, setLang, timeZone]);
   return <LangContext.Provider value={value}>{children}</LangContext.Provider>;
 }
 
@@ -39,23 +47,29 @@ function ruForm(n: number) {
 }
 
 export function useLang() {
-  const { lang, setLang } = useContext(LangContext);
+  const { lang, setLang, timeZone } = useContext(LangContext);
   return useMemo(() => {
     const ru = lang === "ru";
     return {
       lang,
       setLang,
       locale: ru ? "ru-RU" : "en-GB",
+      timeZone,
       t: (en: string, russian: string) => (ru ? russian : en),
       // "3 matches" / "3 матча": English one/other, Russian one/few/many.
       count: (n: number, en: [string, string], russian: [string, string, string]) =>
         `${n} ${ru ? russian[ruForm(n)] : en[n === 1 ? 0 : 1]}`,
+      // A day without a time is that day everywhere (new Date reads it as midnight UTC).
       date: (value: string | null | undefined) =>
-        value ? new Date(value).toLocaleDateString(ru ? "ru-RU" : "en-GB", { day: "2-digit", month: "2-digit", year: "numeric" }) : "—",
+        value
+          ? new Date(value).toLocaleDateString(ru ? "ru-RU" : "en-GB", {
+              day: "2-digit", month: "2-digit", year: "numeric", timeZone: DAY_ONLY.test(value) ? "UTC" : timeZone,
+            })
+          : "—",
       // Characters and weapons carry both names; the API's `name` is English.
       name: (item: { name: string; name_ru?: string | null }) => (ru && item.name_ru ? item.name_ru : item.name),
     };
-  }, [lang, setLang]);
+  }, [lang, setLang, timeZone]);
 }
 
 export function LangSwitch() {
