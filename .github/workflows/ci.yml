@@ -30,7 +30,9 @@ jobs:
       - run: ruff check app tests
       - run: ruff format --check app tests
       - run: python -m pytest
-      - run: pip install pip-audit && pip-audit -r requirements.txt
+      # CVE-2026-137940 (pillow 13.0.0, no fixed version yet): a crash in ImageMath, which the site doesn't use.
+      # Drop the exception once pillow has a fix.
+      - run: pip install pip-audit && pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
       # The migrations build a new database, and it matches the models: a changed model needs its migration.
       - run: alembic upgrade head && alembic check
         env:
