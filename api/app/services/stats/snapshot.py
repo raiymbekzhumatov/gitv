@@ -68,7 +68,7 @@ from ..match_checks import (
     times_count,
 )
 from ..nexus import PREFIX as NEXUS_PREFIX
-from ..player_names import display_names, merges, name_overrides, player_key
+from ..player_names import KNOWN_AS, display_names, merges, name_overrides, player_key
 from ..site_settings import is_major
 from ..voided import annulled_drafts, cancelled_match_ids, removed_players
 
@@ -441,6 +441,13 @@ def _scoped(session: Session, scope: str, since: date | None, until: date | None
     return _cache[name]
 
 
+def nicknames(pid: str, games: list[PlayedGame]) -> Counter:
+    """The nicknames of these games with their counts, then the ones set by hand (KNOWN_AS), with no games."""
+    names = Counter(g.name for g in games)
+    names.update(dict.fromkeys(KNOWN_AS.get(pid, ()), 0))
+    return names
+
+
 def restrict(base: Snapshot, only: set[str], scope: str | None = None) -> Snapshot:
     """The snapshot counting only these tournaments. Who won a match depends on that match alone, so the
     full snapshot's games and outcomes can simply be filtered. In "stygian" Onslaught times are what is timed, so
@@ -458,7 +465,7 @@ def restrict(base: Snapshot, only: set[str], scope: str | None = None) -> Snapsh
         players[pid] = PlayerData(
             id=pid,
             name=pd.name,
-            names=Counter(g.name for g in games),
+            names=nicknames(pid, games),
             games=games,
             tournaments={t for t in pd.tournaments if t in only},
             matches=matches,
@@ -505,7 +512,7 @@ def played_during(base: Snapshot, spans: list[tuple[date, date]]) -> Snapshot:
         players[pid] = PlayerData(
             id=pid,
             name=pd.name,
-            names=Counter(g.name for g in games),
+            names=nicknames(pid, games),
             games=games,
             tournaments=pd.tournaments & played,
             matches=matches,
@@ -621,6 +628,8 @@ def build(session: Session, key: tuple, only: set[str] | None = None) -> Snapsho
         nicks = set(pd.names) | ({names[pd.id]} if pd.id in names else set())
         for tid in pd.tournaments:
             candidates[tid][pd.id] = nicks
+    for pid in KNOWN_AS.keys() & data.keys():
+        data[pid].names = nicknames(pid, data[pid].games)
     # People who never played on the site, added by hand: tried for every bracket's names like anyone else.
     offsite = {o.id: o.name for o in session.exec(select(OffsitePlayer))}
     for oid, oname in offsite.items():

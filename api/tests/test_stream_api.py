@@ -10,7 +10,7 @@ from app.dependencies import get_current_active_user
 from app.main import app
 from app.models import ApiKey, Role, User
 from app.rate_limit import limiter
-from app.services import api_keys
+from app.services import api_keys, player_names
 
 from .smoke_data import PLAYERS, seed
 
@@ -96,6 +96,14 @@ def test_players_by_id_or_nickname_and_search(client, key):
     assert get(client, key, "/players/smoke-p1/elo") == get(client, key, "/players/aether/elo")
     assert client.get("/api/v1/stream-api/players/nobody/elo", headers=key).status_code == 404
     assert [p["id"] for p in get(client, key, "/players", q="lum")] == ["smoke-p2"]
+
+
+def test_a_name_known_by_hand_is_listed_and_found(client, key, monkeypatch):
+    monkeypatch.setitem(player_names.KNOWN_AS, "smoke-p1", ("Arledream",))
+    listed = {p["id"]: p["other_names"] for p in client.get("/api/v1/players").json()}
+    assert "Arledream" in listed["smoke-p1"] and "Arledream" not in listed["smoke-p2"]
+    assert client.get("/api/v1/players/smoke-p1").json()["other_names"] == listed["smoke-p1"]
+    assert [p["id"] for p in get(client, key, "/players", q="arledr")] == ["smoke-p1"]
 
 
 def test_elo_and_its_history(client, key):

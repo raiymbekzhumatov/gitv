@@ -12,6 +12,12 @@ from sqlmodel import Session, func, select
 from ..models import ChallongeAlias, Match, MatchPlayer, NameRejection, OffsitePlayer, PlayerMerge, PlayerName
 from .challonge import normalize
 
+# {site user id: other names they're known under}, by hand: shown after "aka" with the nicknames of their games, for
+# names they never played under on the site
+KNOWN_AS: dict[str, tuple[str, ...]] = {
+    "689226fa98475bdb813550ca": ("Arledream",),  # Rer
+}
+
 
 def complexity(name: str) -> float:
     """Lower is plainer. Emoji and symbols weigh most, then spaces, then punctuation, other alphabets and
