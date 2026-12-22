@@ -293,6 +293,11 @@ function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
       <div className="home-top-track" aria-hidden="true">
         {Array.from({ length: top.size }, (_, i) => top.size - i).map((p) => <i key={p} className={`${out.has(p) ? "is-out" : ""}`} />)}
       </div>
+      {top.next_at && (
+        <div className="home-top-next" title={new Date(top.next_at).toLocaleString(locale, { timeZone })}>
+          <span><i className="home-top-dot" aria-hidden="true" />{nextLabel}</span><b>{t("in", "через")} {untilText(top.next_at, now, t)}</b>
+        </div>
+      )}
       {newest.slice(0, TOP_ROWS).map((p, i) => (
         // The whole row opens the place on the list's page (its write-up), so the nick isn't a link of its own here
         <Link to={`/top/${top.year}#place-${p.place}`} className={`gitv-row home-top-row${i === 0 ? " is-newest" : ""}`} key={p.place}
@@ -309,11 +314,6 @@ function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
         </Link>
       ))}
       {newest.length > TOP_ROWS && <div className="gitv-row"><small>{t(`and ${newest.length - TOP_ROWS} more`, `и ещё ${newest.length - TOP_ROWS}`)}</small></div>}
-      {top.next_at && (
-        <div className="home-top-next" title={new Date(top.next_at).toLocaleString(locale, { timeZone })}>
-          <span><i className="home-top-dot" aria-hidden="true" />{nextLabel}</span><b>{t("in", "через")} {untilText(top.next_at, now, t)}</b>
-        </div>
-      )}
       <div className="gitv-foot"><Link to={`/top/${top.year}`} className="gitv-row-link">{t("Read the countdown →", "Читать рейтинг →")}</Link></div>
     </Card>
   );

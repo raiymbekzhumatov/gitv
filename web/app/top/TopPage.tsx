@@ -449,6 +449,14 @@ export function TopPage({ initial }: { initial: TopList | null }) {
             </div>
             <h1>{inLang(view.title, view.title_en, lang)}</h1>
             {inLang(view.lead, view.lead_en, lang) && <p className="top-lead">{inLang(view.lead, view.lead_en, lang)}</p>}
+            {view.next_at && (
+              <p className="top-next">
+                <span className="top-next-dot" aria-hidden="true" />
+                {nextPlace != null && nextPlace <= TOGETHER ? t(`The top ${TOGETHER} come out`, `Топ-${TOGETHER} откроется`) : t(`Place ${nextPlace} comes out`, `${nextPlace}-е место откроется`)}
+                {" "}<b>{t("in", "через")} {untilText(view.next_at, now, t)}</b>
+                <span className="top-next-date"> · {when(view.next_at)}</span>
+              </p>
+            )}
             <div className="top-progress">
               <span>{t(`${outCount} of ${view.size} places out`, `Открыто ${outCount} из ${view.size}`)}</span>
               <div className="top-progress-bar" aria-hidden="true"><i style={{ width: `${(outCount / view.size) * 100}%` }} /></div>
@@ -468,14 +476,6 @@ export function TopPage({ initial }: { initial: TopList | null }) {
                 );
               })}
             </ol>}
-            {view.next_at && (
-              <p className="top-next">
-                <span className="top-next-dot" aria-hidden="true" />
-                {nextPlace != null && nextPlace <= TOGETHER ? t(`The top ${TOGETHER} come out`, `Топ-${TOGETHER} откроется`) : t(`Place ${nextPlace} comes out`, `${nextPlace}-е место откроется`)}
-                {" "}<b>{t("in", "через")} {untilText(view.next_at, now, t)}</b>
-                <span className="top-next-date"> · {when(view.next_at)}</span>
-              </p>
-            )}
             {game.picks && !view.editable && <PicksNext picks={game.picks} />}
           </header>
           {list.editable && readerView && !list.public && <p className="top-hidden-note">{t("The section is hidden: readers see no page, no home card and no menu item. Press \"Publish\" to open it.", "Раздел скрыт: читатели не видят ни страницы, ни карточки на главной, ни пункта меню. Нажмите «Опубликовать», чтобы открыть.")}</p>}
