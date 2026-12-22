@@ -100,6 +100,8 @@ def test_players_by_id_or_nickname_and_search(client, key):
 
 def test_a_name_known_by_hand_is_listed_and_found(client, key, monkeypatch):
     monkeypatch.setitem(player_names.KNOWN_AS, "smoke-p1", ("Arledream",))
+    # Another test's ready-made list of the same data would answer without the name
+    importlib.import_module("app.services.stats.snapshot")._responses.clear()
     listed = {p["id"]: p["other_names"] for p in client.get("/api/v1/players").json()}
     assert "Arledream" in listed["smoke-p1"] and "Arledream" not in listed["smoke-p2"]
     assert client.get("/api/v1/players/smoke-p1").json()["other_names"] == listed["smoke-p1"]
