@@ -6,6 +6,7 @@ public, so no cookie is needed. Only tournaments already imported are stored.
 """
 
 import json
+import logging
 import re
 from datetime import datetime
 from urllib.parse import urlparse
@@ -15,7 +16,10 @@ from sqlmodel import Session, select
 
 from ..models import Tournament, TournamentInfo
 from .challonge import challonge_link, module_url
+from .competitions import is_competition, stored_competitions
 from .darte import API
+
+log = logging.getLogger("gitv.tournament_info")
 
 # A link's kind by its host, for the page to name and order it; anything else is "site"
 KINDS = [
@@ -79,8 +83,16 @@ def fetch_tournament_info(session: Session) -> dict[str, int]:
             for t in data.raise_for_status().json().get("items", []):
                 if t["_id"] in imported:
                     found[t["_id"]] = t
+        creators = {t.get("createdBy") for t in found.values()} - {None}
         names: dict[str, str | None] = {}
-        for creator in {t.get("createdBy") for t in found.values()} - {None}:
+        if any(is_competition(tid) for tid in imported):
+            try:
+                for t in stored_competitions(client, imported):
+                    found[t["_id"]] = t
+                    names[t["createdBy"]] = t["_organizer"]
+            except (httpx.HTTPError, ValueError) as e:
+                log.warning("couldn't load the competitions' details: %s", e)
+        for creator in creators:
             r = client.get(f"{API}/users/profile/{creator}")
             profile = r.json() if r.status_code == 200 else {}
             names[creator] = profile.get("fullName") or profile.get("discordName")

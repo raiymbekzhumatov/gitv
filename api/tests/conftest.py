@@ -23,6 +23,14 @@ def challonge_usage(tmp_path, monkeypatch):
     return challonge.USAGE_FILE
 
 
+@pytest.fixture(autouse=True)
+def no_competitions(monkeypatch):
+    """The site's newer tournaments: none, never asked for."""
+    from app.services import competitions
+
+    monkeypatch.setattr(competitions, "fetch_competitions", lambda client: [])
+
+
 @pytest.fixture
 def session():
     """An empty in-memory database: tests never touch gitv.db."""

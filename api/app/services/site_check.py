@@ -93,6 +93,52 @@ SYSTEM = {
     "costs.engines[].costs": MUST,
 }
 PROFILE = {"fullName": NICE}
+# The newer tournaments, with their bracket on the site (services/competitions.py)
+COMPETITIONS = {
+    "items[].id": MUST,
+    "items[].name": MUST,
+    "items[].status": MUST,
+    "items[].phases[].type": MUST,
+    "items[].phases[].start": MUST,
+    "total": MUST,
+    "items[].organizers[].id": NICE,
+    "items[].organizers[].name": NICE,
+    "items[].bannerUrl": NICE,
+    "items[].prize": NICE,
+    "items[].prizeCurrency": NICE,
+    "items[].draftSystemTitle": NICE,
+}
+BRACKET = {
+    "id": MUST,
+    "status": MUST,
+    "stages[].number": MUST,
+    "stages[].type": MUST,
+    "stages[].status": MUST,
+    "stages[].groups[].id": MUST,
+    "stages[].groups[].number": MUST,
+}
+# Of a bracket that has been played
+BRACKET_PLAYED = {
+    "stages[].rounds[].id": MUST,
+    "stages[].rounds[].number": MUST,
+    "stages[].matches[].id": MUST,
+    "stages[].matches[].groupId": MUST,
+    "stages[].matches[].roundId": MUST,
+    "stages[].matches[].displayNumber": MUST,
+    "stages[].matches[].opponent1.id": MUST,
+    "stages[].matches[].opponent1.name": MUST,
+    "stages[].matches[].opponent1.result": MUST,
+    "stages[].matches[].opponent2.id": MUST,
+    "participants[].id": MUST,
+    "participants[].name": MUST,
+    "participants[].discordName": NICE,
+}
+# The same matches as an older tournament's, without what only its own list adds, and tied to the bracket
+COMPETITION_DRAFTS = {
+    "[]" + path.removeprefix("items[]"): level
+    for path, level in MATCHES.items()
+    if path.startswith("items[]") and ".tournament." not in path and ".createdBy" not in path
+} | {"[].bracketMatchId": MUST}
 PLAYERS = {"[]._id": MUST, "[].fullName": MUST, "[].discordName": NICE}
 
 
@@ -162,6 +208,30 @@ def finished(match: dict) -> bool:
     return bool(drafts) and all(d.get("status") == "FINISHED" for d in drafts)
 
 
+def check_competitions(ask, client: httpx.Client, result: CheckResult) -> None:
+    """The newer tournaments: the list, and the bracket and drafts of the latest few. One not begun yet has neither
+    participants nor matches, so only its stages are looked at."""
+    data = ask(client, "competitions", "competitions", status="all", limit=100, page=1)
+    if data is None:
+        return
+    items = data.get("items") or [] if isinstance(data, dict) else []
+    if not items:
+        result.lines.append("     competitions: none, nothing to check")
+        return
+    check(result, f"competitions ({len(items)})", data, COMPETITIONS)
+    for c in sorted(items, key=lambda c: c.get("start") or "", reverse=True)[:3]:
+        name = c.get("name") or c.get("id")
+        bracket = ask(client, f"bracket of {name!r}", f"bracket/tournaments/{c['id']}")
+        if bracket is not None:
+            played = found(bracket, "stages[].matches[].opponent1.result")
+            check(result, f"bracket of {name!r}", bracket, BRACKET | BRACKET_PLAYED if played else BRACKET)
+        drafts = ask(client, f"drafts of {name!r}", f"competitions/{c['id']}/drafts")
+        if drafts:
+            check(result, f"drafts of {name!r} ({len(drafts)})", drafts, COMPETITION_DRAFTS)
+        elif drafts is not None:
+            result.lines.append(f"     drafts of {name!r}: none, nothing to check")
+
+
 def check_site(site: str, tournaments: int = 3) -> CheckResult:
     """Asks the site at this address what the sync asks and looks for every field read. tournaments: how many of
     the latest finished ones to read the matches of (the first with a finished match is read in full)."""
@@ -191,6 +261,8 @@ def check_site(site: str, tournaments: int = 3) -> CheckResult:
             if data is not None:
                 items = data if isinstance(data, list) else data.get("items", [])
                 check(result, f"{name} ({len(items)})", items, paths)
+
+        check_competitions(ask, client, result)
 
         latest = sorted(
             (lists["finished"] or {}).get("items") or [], key=lambda t: t.get("finishedAt") or "", reverse=True

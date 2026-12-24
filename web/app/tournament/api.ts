@@ -43,6 +43,10 @@ export type BracketSide = { name: string; id: string | null; challonge_name: str
 export type BracketMatch = { player1: BracketSide | null; player2: BracketSide | null; scores: number[]; winner: 1 | 2 | null };
 // round: 1, 2, ... main bracket; negative: losers' bracket; 0: third-place match
 export type BracketRound = { round: number; matches: BracketMatch[] };
+// A group stage's tables (the draft site's newer tournaments). points, rank null: the site gave no standings;
+// qualified is settled once the stage is finished
+export type GroupRow = { player: { id: string | null; name: string }; wins: number; draws: number; losses: number; points: number | null; rank: number | null; qualified: boolean };
+export type GroupStage = { stage: string; finished: boolean; groups: { number: number; rows: GroupRow[] }[] };
 // Who had which character in their pool, from the players' rosters in the drafts; constellations: C0..C6 counts.
 // holders: who had it at C0, C1, ... C6 (id null: no player page yet)
 export type PoolPlayer = { id: string | null; name: string };
@@ -55,6 +59,7 @@ export type TournamentLink = { kind: "telegram" | "discord" | "twitch" | "youtub
 export type TournamentDetail = TournamentRow & {
   links: TournamentLink[];
   stages: StageRef[]; abyss: TournamentAbyss[]; table: TableRow[]; stats: TournamentStats; bracket: BracketRound[] | null; unmatched: string[];
+  group_stages?: GroupStage[];
   // Who finished it by hand on its page while the tournament site still lists it as running
   finished_by_hand: string | null;
   pool: TournamentPool;

@@ -706,7 +706,7 @@ def build(session: Session, key: tuple, only: set[str] | None = None) -> Snapsho
         if match_id not in match_games and (tid in entered_rows or tid in site_rows):
             covered[tid].append((frozenset(ids), frozenset(names_by_match[match_id])))
     challonge_matches = add_challonge_only(
-        data, match_games, only_rows | entered_rows | site_rows, challonge, tournaments, covered
+        data, match_games, only_rows | entered_rows | site_rows, challonge, tournaments, covered, set(matches)
     )
     challonge_matches.update(add_hand_results(session, data, match_games, matches, challonge_matches, merged, only))
     drop_removed(data, match_games, challonge_matches, removed)
@@ -927,12 +927,15 @@ def add_challonge_only(
     challonge: dict[str, ChallongeResult],
     tournaments: dict[str, str],
     covered: dict[str, list[tuple[frozenset[str], frozenset[str]]]] | None = None,
+    stored: set[str] = frozenset(),
 ) -> dict[str, ChallongeOnlyMatch]:
     """Adds the decided matches of Challonge-only tournaments (team events aside) as matches without games: to
     match_games, for match_outcome with Challonge's winner (only a forfeit marked on Challonge is technical), and to
     the players' tournaments. Players Challonge's names couldn't be matched to are sides named "?<name>", not in
     data. covered: {tournament id: [(player ids, normalized names)]} of matches stored with their games; a bracket
-    match of the same two players is left out, once per stored match (two players can meet twice)."""
+    match of the same two players is left out, once per stored match (two players can meet twice). A bracket of the
+    site itself names the matches played for each of its own: those among stored (match ids) leave it out, and every
+    other decided one counts, its groups being this tournament's."""
     found = {}
     left = {tid: list(pairs) for tid, pairs in (covered or {}).items()}
     for tid, row in only_rows.items():
@@ -941,13 +944,14 @@ def add_challonge_only(
             continue
         start = row.started_at if row.started_at.tzinfo else row.started_at.replace(tzinfo=UTC)
         decided = [m for m in ch.bracket.all_matches if m.winner and m.loser and m.player1 and m.player2]
+        own = ch.bracket.own
         steps = {key: n for n, key in enumerate(sorted({match_order(m)[:3] for m in decided}))}
         # With the end date known, rounds are spread from the first day to the last.
         step = ROUND_STEP
         if row.ended_at and len(steps) > 1:
             end = row.ended_at if row.ended_at.tzinfo else row.ended_at.replace(tzinfo=UTC)
             step = max(end - start, timedelta(0)) / (len(steps) - 1)
-        on_site = getattr(row, "on_site", False)
+        on_site = getattr(row, "on_site", False) and not own
         # Who played the site's matches of it. A bracket match with a name tied to no one is added only when the
         # other player is one of them (a no-show's technical loss to someone who came); one between two players the
         # site knows is added either way: played somewhere else (another draft site), not a no-show.
@@ -984,7 +988,11 @@ def add_challonge_only(
             ):
                 continue
             names = frozenset((normalize(m.player1), normalize(m.player2)))
-            same = next((pair for pair in done if pair[0] == frozenset((a, b)) or pair[1] == names), None)
+            if own and stored.intersection(m.site_matches):
+                continue
+            same = (
+                None if own else next((pair for pair in done if pair[0] == frozenset((a, b)) or pair[1] == names), None)
+            )
             if same:
                 done.remove(same)
                 continue

@@ -48,6 +48,7 @@ from ..services import manual_results, voided
 from ..services.aspig_import import running_tournaments
 from ..services.draft_actions import refetch_match
 from ..services.draft_links import OFF_SITE
+from ..services.events import running_together
 from ..services.match_checks import tidy_title
 from ..services.match_views import (
     SITE_SOURCE,
@@ -145,7 +146,8 @@ def list_unresolved(session: SessionDep, editor: Annotated[User, Depends(get_cur
 @router.get("/live-tournaments", response_model=list[LiveTournament])
 def list_live_tournaments(session: SessionDep):
     """Tournaments running on the site now (from its public list, asked for at most once an hour), the ones weighing
-    most in the Elo rating first, then the newest; not those whose final already has a winner on Challonge."""
+    most in the Elo rating first, then the newest; not those whose final already has a winner on Challonge. A qualifier
+    round's groups are one."""
     ignored = set(session.exec(select(IgnoredTournament.tournament_id))) | snapshot(session, "full").decided
     # The tournament site's, Aspig's running on aspig.gg and genshin.nexus's
     running = live_tournaments() + running_tournaments(session) + nexus_running(session)
@@ -157,19 +159,24 @@ def list_live_tournaments(session: SessionDep):
             .group_by(Match.tournament_id)
         ).all()
     )
+    titles = {t["_id"]: t["title"] if t.get("_titled") else tidy_title(t.get("title", "")) for t in items}
+    together = running_together(session, items, titles)
     rows = [
         LiveTournament(
-            id=t["_id"],
-            title=t["title"] if t.get("_titled") else tidy_title(t.get("title", "")),
+            id=r.id,
+            title=r.title or titles[t["_id"]],
             system=((t.get("system") or {}).get("main") or {}).get("title"),
             started_at=t.get("createdAt"),
             image=t.get("image"),
-            imported_matches=counts.get(t["_id"], 0),
+            imported_matches=sum(counts.get(m["_id"], 0) for m in r.tournaments),
             discord=discord_link(t.get("links")),
+            members=[m["_id"] for m in r.tournaments],
         )
-        for t in items
+        for r in together
+        for t in r.tournaments[:1]
     ]
-    weights = live_weights(session, items)
+    by_tournament = live_weights(session, items)
+    weights = {r.id: max(by_tournament[t["_id"]] for t in r.tournaments) for r in together}
     return sorted(rows, key=lambda r: (weights[r.id], r.started_at.timestamp() if r.started_at else 0), reverse=True)
 
 

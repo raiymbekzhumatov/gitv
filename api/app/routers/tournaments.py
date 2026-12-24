@@ -25,7 +25,18 @@ from ..models import (
 from ..services import voided
 from ..services.aspig_import import running_tournaments
 from ..services.banners import banner_for
-from ..services.events import Event, TournamentDates, group_label, site_events, stage_of, tournament_events
+from ..services.events import (
+    Event,
+    TournamentDates,
+    find_stage,
+    group_label,
+    running_together,
+    site_events,
+    stage_members,
+    stage_of,
+    stage_title,
+    tournament_events,
+)
 from ..services.nexus import PREFIX as NEXUS_PREFIX
 from ..services.nexus_import import running_tournaments as nexus_running
 from ..services.organizers import can_run_tournament
@@ -35,6 +46,7 @@ from ..services.site_settings import is_major, title_for
 from ..services.stats import (
     snapshot,
     tournament_bracket,
+    tournament_groups,
     tournament_kind,
     tournament_standings,
     tournament_stats,
@@ -183,6 +195,27 @@ class BracketRound(BaseModel):
     matches: list[BracketMatch]
 
 
+class GroupRow(BaseModel):
+    player: TablePlayer
+    wins: int
+    draws: int
+    losses: int
+    points: int | float | None  # null when the site gives no standings of the group
+    rank: int | None
+    qualified: bool  # goes on to the next stage; settled only once the stage is finished
+
+
+class GroupTable(BaseModel):
+    number: int
+    rows: list[GroupRow]
+
+
+class GroupStage(BaseModel):
+    stage: str
+    finished: bool
+    groups: list[GroupTable]
+
+
 class StageRef(BaseModel):
     id: str
     title: str  # the stage's name within the event
@@ -251,6 +284,8 @@ class TournamentDetail(TournamentRow):
     table: list[TableRow]
     stats: TournamentStats
     bracket: list[BracketRound] | None
+    # Its group stages' tables, in playing order (the draft site's newer tournaments)
+    group_stages: list[GroupStage] = []
     pool: TournamentPool
     # Challonge names that couldn't be matched to a player
     unmatched: list[str]
@@ -360,7 +395,7 @@ def stage_rows(snap, events: dict[str, Event], grouped: dict[str, list[str]], by
         out.append(
             TournamentRow(
                 id=stage_id,
-                title=f"{event.title} — {stage.label}",
+                title=stage_title(event, stage),
                 kind="qualifier",
                 major=any(g.major for g in groups),
                 organizer=next((g.organizer for g in groups if g.organizer), None),
@@ -387,6 +422,8 @@ def event_ref(event: Event | None, tid: str) -> EventRef | None:
     if event is None:
         return None
     stage = stage_of(event, tid)
+    if stage.members and len(event.stages) == 1:  # a qualifier round with nothing after it yet: a tournament by itself
+        return None
     return EventRef(
         id=event.id, title=event.title, stage=stage.label, position=event.stages.index(stage), stages=len(event.stages)
     )
@@ -459,15 +496,19 @@ def featured(session: SessionDep) -> list[FeaturedTournament]:
         reverse=True,
     )
     if live:
-        found = {r.id: r for r in rows(session, [t["_id"] for t in live])}
-        weights = live_weights(session, live)
+        titles = {t["_id"]: t["title"] if t.get("_titled") else title_for(t["_id"], t.get("title", "")) for t in live}
+        running = running_together(session, live, titles)
+        found = {r.id: r for r in rows(session, [r.id for r in running])}
+        by_tournament = live_weights(session, live)
+        weights = {r.id: max(by_tournament[t["_id"]] for t in r.tournaments) for r in running}
         items = []
-        for t in live:
-            row = found.get(t["_id"])
+        for r in running:
+            t = r.tournaments[0]
+            row = found.get(r.id)
             items.append(
                 FeaturedTournament(
-                    id=t["_id"],
-                    title=t["title"] if t.get("_titled") else title_for(t["_id"], t.get("title", "")),
+                    id=r.id,
+                    title=r.title or titles[t["_id"]],
                     image=banner_for(t.get("createdBy"), t.get("title"), t.get("image")),
                     live=True,
                     imported=row is not None,
@@ -519,9 +560,9 @@ def featured_tournaments(session: SessionDep):
 def read_tournament(tournament_id: str, session: SessionDep):
     """A tournament's page. A qualifier group's is its round's stage (all the round's groups; its id then differs
     from the one asked for)."""
-    grouped = {s.tournament_id: s.members for e in site_events(session).values() for s in e.stages if s.members}
-    tournament_id = next((sid for sid, ms in grouped.items() if tournament_id in ms), tournament_id)
-    members = grouped.get(tournament_id)
+    stage = find_stage(site_events(session), tournament_id)
+    tournament_id = stage.tournament_id if stage else tournament_id
+    members = stage.members if stage else None
     found = rows(session, [tournament_id])
     if not found:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such tournament.")
@@ -560,7 +601,8 @@ def read_tournament(tournament_id: str, session: SessionDep):
         for row in table:
             row["group"] = group_label(titles.get(row["group_id"], "")) if row["group_id"] else None
     # Read here, not from the snapshot: a finish made a moment ago is in it only once it's rebuilt (in the background)
-    by_hand = (f := session.get(TournamentFinish, tournament_id)) and f.finished_by
+    finishes = [session.get(TournamentFinish, tid) for tid in members or [tournament_id]]
+    by_hand = finishes[0].finished_by if all(finishes) else None
     return TournamentDetail(
         **{**found[0].model_dump(), "live": found[0].live and not by_hand},
         links=tournament_links(session, tournament_id, found[0].title, found[0].organizer),
@@ -570,6 +612,7 @@ def read_tournament(tournament_id: str, session: SessionDep):
         table=table,
         stats=stats,
         bracket=None if members else tournament_bracket(snap, tournament_id),
+        group_stages=[] if members else tournament_groups(snap, tournament_id),
         pool=pool,
         unmatched=ch.unmatched if ch else [],
         finished_by_hand=by_hand,
@@ -582,6 +625,14 @@ def read_tournament(tournament_id: str, session: SessionDep):
             )
         ],
     )
+
+
+def runnable_members(session: SessionDep, tournament_id: str, editor: User) -> list[str]:
+    """The tournaments finished or reopened together: a qualifier round's groups, or the one tournament."""
+    members = stage_members(session, tournament_id) or [tournament_id]
+    for tid in members:
+        runnable(session, tid, editor)
+    return members
 
 
 def runnable(session: SessionDep, tournament_id: str, editor: User) -> None:
@@ -597,12 +648,12 @@ def finish_tournament(
 ):
     """Finishes a running tournament by hand, when the tournament site still lists it as running: it counts as over
     (places, its winner), isn't polled any more and its upcoming matches go. An admin or its organizer only."""
-    runnable(session, tournament_id, editor)
-    row = session.get(TournamentFinish, tournament_id) or TournamentFinish(
-        tournament_id=tournament_id, finished_by="", finished_at=datetime.now(UTC)
-    )
-    row.finished_by, row.finished_at = editor.nickname, datetime.now(UTC)
-    session.add(row)
+    for tid in runnable_members(session, tournament_id, editor):
+        row = session.get(TournamentFinish, tid) or TournamentFinish(
+            tournament_id=tid, finished_by="", finished_at=datetime.now(UTC)
+        )
+        row.finished_by, row.finished_at = editor.nickname, datetime.now(UTC)
+        session.add(row)
     session.commit()
 
 
@@ -611,11 +662,12 @@ def reopen_tournament(
     tournament_id: str, session: SessionDep, editor: Annotated[User, Depends(get_current_result_editor)]
 ):
     """Takes a finish by hand back: running again while the tournament site lists it so."""
-    runnable(session, tournament_id, editor)
-    row = session.get(TournamentFinish, tournament_id)
-    if row is None:
+    members = runnable_members(session, tournament_id, editor)
+    finishes = [row for tid in members if (row := session.get(TournamentFinish, tid))]
+    if not finishes:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This tournament wasn't finished by hand.")
-    session.delete(row)
+    for row in finishes:
+        session.delete(row)
     session.commit()
 
 

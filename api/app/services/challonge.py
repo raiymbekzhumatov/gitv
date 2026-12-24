@@ -287,6 +287,8 @@ class BracketMatch:
     scores: list[int]
     underway_at: str | None = None
     forfeited: bool = False
+    # The site's own matches played for it: known only for a bracket of the site itself (services/competitions.py)
+    site_matches: list[str] = field(default_factory=list)
     group: str | None = None  # the group's name for a group-stage match
 
 
@@ -298,6 +300,14 @@ class Bracket:
     third_place: BracketMatch | None = None
     # A two-stage tournament's group matches (round robin groups played before the bracket); not part of places
     group_matches: list[BracketMatch] = field(default_factory=list)
+    # A bracket of the tournament site itself (services/competitions.py): {name: player id}, so nobody in it is
+    # looked for by name, and its matches know the site's own (BracketMatch.site_matches)
+    player_ids: dict[str, str] | None = None
+    group_tables: list[dict] = field(default_factory=list)  # and its groups' tables (competitions._group_tables)
+
+    @property
+    def own(self) -> bool:
+        return self.player_ids is not None
 
     @property
     def players(self) -> list[str]:
@@ -334,6 +344,7 @@ def _match(raw: dict, group: str | None = None) -> BracketMatch:
         scores=raw.get("scores") or [],
         underway_at=raw.get("underway_at"),
         forfeited=bool(raw.get("forfeited")),
+        site_matches=raw.get("site_matches") or [],
         group=group,
     )
 
@@ -354,6 +365,8 @@ def bracket_from_store(store: dict) -> Bracket:
         matches=matches,
         third_place=_match(third) if third else None,
         group_matches=groups,
+        player_ids=store.get("player_ids"),
+        group_tables=store.get("group_tables") or [],
     )
 
 
@@ -453,6 +466,8 @@ class ChallongeResult:
     bracket: Bracket | None = None  # the bracket itself, for showing it
     ids: dict[str, str] = field(default_factory=dict)  # Challonge name -> player id
     places_by_name: dict[str, tuple[int, int]] = field(default_factory=dict)  # Challonge name -> (best, worst)
+    # The site's match id -> its winner, for a bracket of the site itself, which knows its matches
+    by_match: dict[str, str] = field(default_factory=dict)
 
 
 # Of several players an unmatched name could be by its opponents, the likeliest is taken when one of their nicknames
@@ -512,17 +527,24 @@ def result_for(
     everyone: dict[str, set[str]] | None = None,
     forced: dict[str, str] | None = None,
     opponents: dict[str, set[str]] | None = None,
+    merged: dict[str, str] | None = None,
 ) -> ChallongeResult:
     """candidates: the tournament's players and their names; everyone: all players, tried for names the
     tournament's players don't have (someone who signed up but has no match on the site); forced: names tied by
     hand (see match_names); opponents: {player id: whom they met on the site in this tournament}, for the names
-    still unmatched (match_by_opponents)."""
-    ids, unmatched = match_names(bracket.players, candidates, forced)
-    if everyone and unmatched:
-        more, unmatched = match_names(unmatched, everyone, forced)
-        ids.update(more)
-    if opponents and unmatched:
-        unmatched = match_by_opponents(bracket, ids, unmatched, opponents, candidates)
+    still unmatched (match_by_opponents). A bracket of the site itself has its players' ids (merged: accounts counted as
+    another's): someone who never played here stays a name without a player, never tied to a namesake."""
+    if bracket.own:
+        ids = {name: (merged or {}).get(pid, pid) for name, pid in bracket.player_ids.items()}
+        ids = {name: pid for name, pid in ids.items() if pid in candidates or pid in (everyone or {})}
+        unmatched = []
+    else:
+        ids, unmatched = match_names(bracket.players, candidates, forced)
+        if everyone and unmatched:
+            more, unmatched = match_names(unmatched, everyone, forced)
+            ids.update(more)
+        if opponents and unmatched:
+            unmatched = match_by_opponents(bracket, ids, unmatched, opponents, candidates)
     result = ChallongeResult(unmatched=unmatched, bracket=bracket, ids=ids, places_by_name=places(bracket))
     for name, place in result.places_by_name.items():
         if name in ids:
@@ -534,6 +556,7 @@ def result_for(
             pair = frozenset((ids[m.player1], ids[m.player2]))
             if len(pair) == 2:
                 result.winners.setdefault(pair, []).append(ids[m.winner])
+                result.by_match.update(dict.fromkeys(m.site_matches, ids[m.winner]))
     return result
 
 
@@ -555,12 +578,18 @@ def site_match_winners(
 ) -> dict[str, str]:
     """{match id: winner's player id} for the site's matches Challonge has a result for.
     matches: {match id: (tournament id, start time, player a, player b)}. When two players met more than once
-    in a tournament, their matches are paired with Challonge's in order."""
+    in a tournament, their matches are paired with Challonge's in order; a bracket of the site itself knows which is
+    which."""
     meetings: dict[tuple[str, frozenset], list[tuple[object, str]]] = defaultdict(list)
-    for mid, (tid, start, a, b) in matches.items():
-        if tid in results:
-            meetings[(tid, frozenset((a, b)))].append((start, mid))
     winners = {}
+    for mid, (tid, start, a, b) in matches.items():
+        if tid not in results:
+            continue
+        if results[tid].bracket and results[tid].bracket.own:
+            if results[tid].by_match.get(mid) in (a, b):
+                winners[mid] = results[tid].by_match[mid]
+        else:
+            meetings[(tid, frozenset((a, b)))].append((start, mid))
     for (tid, pair), found in meetings.items():
         found.sort()
         a, b = tuple(pair)
@@ -617,6 +646,7 @@ def stored_results(
             everyone,
             forced,
             (opponents or {}).get(row.tournament_id),
+            merged,
         )
     return results
 

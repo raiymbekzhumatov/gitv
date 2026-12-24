@@ -199,3 +199,22 @@ def tournament_bracket(snap: Snapshot, tid: str) -> list[dict] | None:
         + ([0] if 0 in by_round else [])
     )
     return [{"round": r, "matches": by_round[r]} for r in order]
+
+
+def tournament_groups(snap: Snapshot, tid: str) -> list[dict]:
+    """The tables of the tournament's group stages, in playing order, for a tournament whose bracket is the site's own
+    (services/competitions.py); [] for the others. Players are linked once they've played here."""
+    ch = snap.challonge.get(tid)
+    if not ch or not ch.bracket:
+        return []
+
+    def row(r: dict) -> dict:
+        pid = ch.ids.get(r["name"])
+        known = pid in snap.players
+        player = {"id": pid if known else None, "name": snap.players[pid].name if known else r["name"]}
+        return {**{k: v for k, v in r.items() if k != "name"}, "player": player}
+
+    return [
+        {**stage, "groups": [{**g, "rows": [row(r) for r in g["rows"]]} for g in stage["groups"]]}
+        for stage in ch.bracket.group_tables
+    ]

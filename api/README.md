@@ -658,7 +658,10 @@ it that opens to its stages, and a stage's page switches between them. Abyss Cup
 qualifier with the first playoff after it, see `services/events.py`): the groups of one qualifier round (A & B,
 C & D, ...) are one stage, «Qualification» (or «Qualification Round 1» and «Round 2» for a season with a second
 round), id `quals-<round>-<playoff id>`. Its page has one table of all its groups, group by group, their matches
-by group and their statistics together; a group's own address opens its stage. Other events are set by hand,
+by group and their statistics together; a group's own address opens its stage. Groups with no playoff after them
+yet are put together the same way, by the title they share (`Qualification Stage Group A` ... `Group H` are
+«Qualification Stage»), on the home page too, before their first match is finished; finishing such a round by hand
+finishes all its groups. Other events are set by hand,
 stages in order, `=` naming a stage:
 
 ```bash
@@ -726,6 +729,24 @@ venv/bin/python -m app.cli delete-tournaments <id> <id>     # or by id
 Deletes the tournaments with all their matches, games, players and picks after showing them and
 asking for `yes`. Importing their URLs again brings them back, so remove those lines from the URLs file.
 
+## The site's newer tournaments (competitions)
+
+Since December 2026 darte.gg has a second kind of tournament, with its stages, bracket and participants on the site
+itself. They aren't in the older `/tournaments` list and have UUIDs for ids; players, matches and drafts keep the
+site's usual ids. `app/services/competitions.py` reads them (`/competitions`, `/competitions/<id>/drafts`,
+`/bracket/tournaments/<id>`) and the sync and the live poll take them along with the older ones:
+
+- one counts as running from the start of its Competition phase, not from registration;
+- its bracket is kept in `challongebracket` in the same shape as Challonge's, so winners, places and the bracket tab
+  come from it. It names players and matches by id: nothing is matched by nickname, no Challonge request is made, and
+  a Challonge link among its links is ignored;
+- the last elimination stage is the bracket shown; the stages before it (groups) count for matches and records, and
+  have their tables in the tournament page's Groups tab, ranked as the site ranks them;
+- a match decided on the bracket without a game played counts as a match without games;
+- its organizer is the site's organizer (e.g. Darte), not the account that created it: `set-organizer` ties the two.
+
+If `/competitions` fails or changes, the older tournaments are still synced and the error is logged.
+
 ## When the tournament site moves or changes
 
 Everything asked of darte.gg's Abyss site starts from one address, `SITE_URL` in `.env` (default
@@ -740,7 +761,7 @@ venv/bin/python -m app.cli check-site https://staging-abyss.darte.gg
 ```
 
 It asks the site what the sync asks (tournaments, characters, weapons, a few tournaments' matches, one match
-with its draft's socket, cost tables, organizer and players) and looks for every field the import reads
+with its draft's socket, cost tables, organizer and players, and the competitions with their brackets) and looks for every field the import reads
 (`app/services/site_check.py`). `FAIL` is a field the import needs; `warn` one it does without. It stores
 nothing. A full dry run against another address, into a scratch database:
 

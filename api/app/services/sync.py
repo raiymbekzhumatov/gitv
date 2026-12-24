@@ -4,7 +4,8 @@ Each sync reads the site's public list of finished tournaments and imports the o
 database yet (ignored ones, deleted or tests, are skipped), then fetches the new matches' draft links and
 draft data, the tournaments' details and their Challonge brackets, and the site's list of characters and weapons
 (services/catalog.py), so new ones are added by themselves. A tournament the live poll brought in while
-it ran is finished the same way: its remaining matches, details and bracket.
+it ran is finished the same way: its remaining matches, details and bracket. The site's newer tournaments, with a
+bracket of their own there, are read beside the older ones (services/competitions.py).
 
 The live poll (every LIVE_INTERVAL, two minutes) asks for the matches of the tournaments running now and
 imports the newly finished ones with their drafts, so a tournament's games show up while it's played. The
@@ -39,6 +40,7 @@ import websocket
 from sqlmodel import Session, delete, select
 
 from ..models import (
+    ChallongeBracket,
     IgnoredTournament,
     LiveMatch,
     LiveRoster,
@@ -48,10 +50,11 @@ from ..models import (
     TournamentFinish,
     TournamentInfo,
 )
-from . import match_import
+from . import competitions, match_import
 from .abyss import maybe_fetch_abyss
 from .catalog import import_catalog
 from .challonge import challonge_link, fetch_challonge, site_match_winners, stored_results
+from .competitions import Competition, fetch_competition, is_competition, save_bracket
 from .darte import API
 from .discord_players import refresh_names
 from .draft_actions import TimesResult, fetch_draft_actions, fetch_init, refresh_times
@@ -119,10 +122,16 @@ def refresh_tournaments(session: Session, tournament_ids: set[str]) -> TimesResu
     result = TimesResult()
     with httpx.Client(headers={"Accept": "application/json"}, timeout=60) as client:
         for tid in sorted(tournament_ids):
-            if not SITE_ID.fullmatch(tid):
+            if not SITE_ID.fullmatch(tid) and not is_competition(tid):
                 continue  # entered by hand or from a bracket (manual-..., challonge-...): the site doesn't have it
             try:
-                matches = match_import.fetch_matches(client, MATCHES_URL.format(id=tid))
+                if is_competition(tid):
+                    # Its bracket too: a result can be corrected there after the tournament's end
+                    competition = fetch_competition(client, tid)
+                    save_bracket(session, tid, competition)
+                    matches = competition.matches
+                else:
+                    matches = match_import.fetch_matches(client, MATCHES_URL.format(id=tid))
             except (httpx.HTTPError, ValueError) as e:
                 result.errors.append(f"{tid}: {e}")
                 continue
@@ -137,6 +146,21 @@ def site_tournaments(client: httpx.Client, finished: bool) -> list[dict]:
     return client.get(f"{API}/tournaments", params=params).raise_for_status().json().get("items", [])
 
 
+def import_competitions(session: Session, wanted: list[dict], result: SyncResult) -> None:
+    """The matches and brackets of these finished competitions (as_site_tournament's shape)."""
+    with httpx.Client(headers={"Accept": "application/json"}, timeout=60) as client:
+        for t in wanted:
+            try:
+                competition = fetch_competition(client, t["_id"])
+            except (httpx.HTTPError, ValueError) as e:
+                result.errors.append(f"{t['title']}: {e}")
+                continue
+            imported = ImportResult()
+            import_matches(session, competition.matches, imported, only_new=True)
+            result.matches_saved += imported.saved
+            save_bracket(session, t["_id"], competition)
+
+
 def tournaments_of(session: Session, match_ids: set[str]) -> set[str]:
     """The tournaments of these matches: the ones whose rosters new drafts can have changed."""
     if not match_ids:
@@ -148,6 +172,10 @@ def sync(session: Session, cookie: str | None = None) -> SyncResult:
     result = SyncResult()
     with httpx.Client(timeout=60) as client:
         finished = site_tournaments(client, finished=True)
+        try:
+            finished = finished + competitions.finished_competitions(client)
+        except (httpx.HTTPError, ValueError) as e:
+            result.errors.append(f"competitions: {e}")  # the older tournaments are still synced
     # Imported while running (by the live poll) means not done yet: it still needs its last matches and bracket.
     running = set(session.exec(select(TournamentInfo.tournament_id).where(TournamentInfo.is_finished == False)))  # noqa: E712
     done = set(session.exec(select(Tournament.id))) - running
@@ -157,10 +185,11 @@ def sync(session: Session, cookie: str | None = None) -> SyncResult:
 
     if wanted:
         # Matches already stored stay as they are, with their draft links and socket data.
-        urls = [MATCHES_URL.format(id=t["_id"]) for t in wanted]
+        urls = [MATCHES_URL.format(id=t["_id"]) for t in wanted if not is_competition(t["_id"])]
         imported = import_from_urls(session, urls, cookie, only_new=True)
         result.matches_saved = imported.saved
         result.errors += imported.errors
+        import_competitions(session, [t for t in wanted if is_competition(t["_id"])], result)
         result.draft_links = fetch_draft_links(session).saved
         drafts = fetch_draft_actions(session)
         result.drafts = drafts.saved
@@ -173,6 +202,9 @@ def sync(session: Session, cookie: str | None = None) -> SyncResult:
     # Times entered since the games were stored
     since = datetime.now(UTC) - RECHECK
     recent = set(session.exec(select(Match.tournament_id).where(Match.created_at >= since)))
+    # A competition here without its bracket (unlinked by hand, or not read the first time) gets it now
+    have = set(session.exec(select(ChallongeBracket.tournament_id)))
+    recent |= {t for t in session.exec(select(Tournament.id)) if is_competition(t) and t not in have}
     times = refresh_tournaments(session, recent)
     result.times = times.games
     result.errors += times.errors
@@ -386,6 +418,11 @@ def live_tournaments() -> list[dict]:
     try:
         with httpx.Client(timeout=15) as client:
             items = site_tournaments(client, finished=False)
+            try:
+                items = items + competitions.running_competitions(client)
+            except (httpx.HTTPError, ValueError):
+                log.warning("couldn't load running competitions; keeping the ones known, trying again in an hour")
+                items = items + [t for t in _live_cache[1] if is_competition(t["_id"])]
     except (httpx.HTTPError, ValueError):
         log.warning("couldn't load running tournaments; trying again in an hour")
     _live_cache = (time.time(), items)
@@ -441,16 +478,23 @@ def poll_live(session: Session) -> SyncResult:
     ignored |= set(session.exec(select(TournamentFinish.tournament_id)))
     running = [t for t in live_tournaments() if t["_id"] not in ignored]
     fetched: dict[str, list[dict]] = {}
+    brackets: dict[str, Competition] = {}
     with httpx.Client(headers={"Accept": "application/json"}, timeout=60) as client:
         for t in running:
             try:
-                fetched[t["_id"]] = match_import.fetch_matches(client, MATCHES_URL.format(id=t["_id"]))
+                if is_competition(t["_id"]):
+                    brackets[t["_id"]] = fetch_competition(client, t["_id"])
+                    fetched[t["_id"]] = brackets[t["_id"]].matches
+                else:
+                    fetched[t["_id"]] = match_import.fetch_matches(client, MATCHES_URL.format(id=t["_id"]))
             except (httpx.HTTPError, ValueError) as e:
                 result.errors.append(f"{t.get('title') or t['_id']}: {e}")
         fetched = settled_by_bracket(session, fetched)
         imported = ImportResult()
         import_matches(session, [m for ms in fetched.values() for m in ms], imported, only_new=True)
         result.matches_saved = imported.saved
+        for tid, competition in brackets.items():
+            save_bracket(session, tid, competition)  # after the import: its first match brings the tournament
         update_live_matches(session, client, running, fetched)
     # Times entered since the games were stored
     times = refresh_times(session, [m for ms in fetched.values() for m in ms], fetch_init)
@@ -594,9 +638,10 @@ def add_running_info(session: Session, running: list[dict]) -> list[str]:
         if changed:
             session.commit()
         return []
-    names: dict[str, str | None] = {}
+    # A competition's organizer comes with a name; an older tournament's is an account to look up
+    names: dict[str, str | None] = {t["createdBy"]: t["_organizer"] for t in new if t.get("_organizer")}
     with httpx.Client(timeout=15) as client:
-        for creator in {t.get("createdBy") for t in new} - {None}:
+        for creator in {t.get("createdBy") for t in new if not is_competition(t["_id"])} - {None}:
             try:
                 r = client.get(f"{API}/users/profile/{creator}")
                 profile = r.json() if r.status_code == 200 else {}

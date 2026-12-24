@@ -8,7 +8,7 @@ import { ApiError } from "../api";
 import { fetchCancelledMatches, fetchLiveMatches, fetchLiveTournaments, fetchMatchesByTournament, restoreMatch, type CancelledMatch, type LiveMatch, type LiveTournament, type MatchSummary } from "../match/api";
 import { LiveMatchRow } from "../match/LiveMatches";
 import { useLang } from "../i18n";
-import { fetchTournament, finishTournament, removePlayer, reopenTournament, restorePlayer, type TournamentLink, type BracketRound, type BracketSide, type PoolCharacter, type PoolPlayer, type TableRow, type TournamentDetail } from "./api";
+import { fetchTournament, finishTournament, removePlayer, reopenTournament, restorePlayer, type TournamentLink, type BracketRound, type BracketSide, type GroupStage, type PoolCharacter, type PoolPlayer, type TableRow, type TournamentDetail } from "./api";
 import { DateRange, KIND_LABELS, Prize } from "./common";
 import { TournamentAbyssBox } from "../abyss/TournamentAbyss";
 import { TwitchPlayer } from "../components/TwitchPlayer";
@@ -19,9 +19,9 @@ import { Nick } from "../components/PlayerNick";
 import { useAuth } from "../auth/useCurrentUser";
 import { runsTournamentsOf } from "../auth/client";
 
-type Tab = "standings" | "bracket" | "matches" | "stats";
+type Tab = "standings" | "groups" | "bracket" | "matches" | "stats";
 const TAB_LABELS: Record<Tab, [string, string]> = {
-  standings: ["Standings", "Таблица"], bracket: ["Bracket", "Сетка"], matches: ["Matches", "Матчи"], stats: ["Stats", "Статистика"],
+  standings: ["Standings", "Таблица"], groups: ["Groups", "Группы"], bracket: ["Bracket", "Сетка"], matches: ["Matches", "Матчи"], stats: ["Stats", "Статистика"],
 };
 const QUAL: Record<string, [string, string]> = { passed: ["Qualified", "Прошёл"], failed: ["Eliminated", "Не прошёл"], pending: ["Pending", "Ожидается"] };
 
@@ -84,7 +84,7 @@ function Standings({ tournament, onChanged }: { tournament: TournamentDetail; on
             <div className="tourney-group-head player-label">{t("Group", "Группа")} {row.group}</div>
           )}
           <div className="tourney-table-row">
-            {bracket ? <Place row={row} manual={tournament.challonge_only && !tournament.challonge_url} />
+            {bracket ? <Place row={row} manual={!tournament.challonge_url} />
               : <span className="player-label">{i + 1 - (row.group ? tournament.table.findIndex((r) => r.group === row.group) : 0)}</span>}
             <span className="tourney-player-cell">
               {row.player.id
@@ -186,6 +186,50 @@ function Bracket({ rounds, unmatched, challonge }: { rounds: BracketRound[]; unm
       )}
     </Box>
   );
+}
+
+// The group stages' tables, the latest stage first: it's the one being played.
+function Groups({ stages }: { stages: GroupStage[] }) {
+  const { t } = useLang();
+  return <>{[...stages].reverse().map((stage, i) => {
+    const rows = stage.groups.flatMap((g) => g.rows);
+    const draws = rows.some((r) => r.draws > 0);
+    const points = rows.some((r) => r.points != null);
+    return (
+      <Box title={stage.stage || t("Groups", "Группы")} key={i}>
+        <div className="tourney-groups">
+          {stage.groups.map((g) => (
+            <table className="tourney-group" key={g.number}>
+              <caption>{t("Group", "Группа")} {g.number}</caption>
+              <thead><tr className="player-label">
+                <th scope="col">#</th><th scope="col">{t("Player", "Игрок")}</th>
+                <th scope="col">{draws ? t("W–D–L", "В–Н–П") : t("W–L", "В–П")}</th>
+                {points && <th scope="col">{t("Points", "Очки")}</th>}
+              </tr></thead>
+              <tbody>
+                {g.rows.map((r, n) => {
+                  const through = stage.finished && r.qualified;
+                  return (
+                    <tr className={through ? "is-through" : undefined} key={r.player.id ?? `?${r.player.name}`}>
+                      <td>{r.rank ?? n + 1}</td>
+                      <td title={through ? t("Qualified", "Прошёл дальше") : undefined}>
+                        {r.player.id ? <Link className="player-match-link" to={`/player/${r.player.id}`}><Nick id={r.player.id} name={r.player.name} /></Link> : r.player.name}
+                      </td>
+                      <td>{draws ? `${r.wins}–${r.draws}–${r.losses}` : `${r.wins}–${r.losses}`}</td>
+                      {points && <td>{r.points ?? "—"}</td>}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          ))}
+        </div>
+        {stage.finished && rows.some((r) => r.qualified) && (
+          <p className="player-note tourney-note">{t("Green: went on to the next stage.", "Зелёным отмечены прошедшие в следующий этап.")}</p>
+        )}
+      </Box>
+    );
+  })}</>;
 }
 
 // Its matches cancelled as never played, for its editors to bring back.
@@ -573,7 +617,9 @@ export function TournamentPage({ tournamentId, initial }: { tournamentId: string
   }, [tournamentId]);
 
   // A Challonge-only tournament has no games: no match list or draft statistics.
-  const tabs: Tab[] = (tournament?.bracket ? ["standings", "bracket", "matches", "stats"] as Tab[] : ["standings", "matches", "stats"] as Tab[])
+  const groupStages = tournament?.group_stages ?? [];
+  const tabs: Tab[] = (["standings", "groups", "bracket", "matches", "stats"] as Tab[])
+    .filter((name) => (name !== "groups" || groupStages.length > 0) && (name !== "bracket" || tournament?.bracket))
     .filter((name) => !tournament?.challonge_only || name === "standings" || name === "bracket");
   const asked = params.get("tab") as Tab | null;
   const tab: Tab = asked && tabs.includes(asked) ? asked : "standings";
@@ -639,7 +685,7 @@ export function TournamentPage({ tournamentId, initial }: { tournamentId: string
                 {tournament.live && tournament.organizer && <LiveStreamBox organizer={tournament.organizer.name} />}
                 {tournament.live && <LiveMatches tournamentId={tournament.id} organizerId={tournament.organizer?.id} />}
 
-                <div className="player-tabs" role="tablist" style={{ gridTemplateColumns: `repeat(${tabs.length}, 1fr)` }} aria-label={t("Tournament sections", "Разделы турнира")}>
+                <div className="player-tabs" role="tablist" style={{ gridTemplateColumns: `repeat(${tabs.length}, ${tabs.length > 4 ? "auto" : "1fr"})` }} aria-label={t("Tournament sections", "Разделы турнира")}>
                   {tabs.map((name) => (
                     <button type="button" role="tab" aria-selected={tab === name} className={`player-tab${tab === name ? " active" : ""}`} key={name}
                       onClick={() => setParams((p) => { const next = new URLSearchParams(p); if (name === "standings") next.delete("tab"); else next.set("tab", name); return next; }, { replace: true })}>
@@ -649,6 +695,7 @@ export function TournamentPage({ tournamentId, initial }: { tournamentId: string
                 </div>
 
                 {tab === "bracket" && tournament.bracket ? <Bracket rounds={tournament.bracket} unmatched={tournament.unmatched} challonge={!!tournament.challonge_url} />
+                  : tab === "groups" ? <Groups stages={groupStages} />
                   : tab === "matches" ? <Matches tournamentId={tournament.id} organizerId={tournament.organizer?.id} />
                   : tab === "stats" ? <Stats tournament={tournament} />
                   : <Standings tournament={tournament} onChanged={() => fetchTournament(tournament.id).then(setTournament).catch(() => {})} />}

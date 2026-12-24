@@ -438,6 +438,9 @@ function MatchAbyss({ match }: { match: MatchDetail }) {
   );
 }
 
+// The draft site's newer tournaments, with a bracket of their own there (api services/competitions.py): a UUID for an id.
+const isCompetition = (tournamentId: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(tournamentId);
+
 // The match's winner set by hand, over whatever decided it (the bracket, the times, a technical defeat), and reading
 // the match again from the draft site.
 function WinnerControl({ match, onSaved }: { match: MatchDetail; onSaved: (m: MatchDetail) => void }) {
@@ -557,7 +560,7 @@ function MatchHeader({ match, editor, onSaved }: { match: MatchDetail; editor: b
               ? t(` (set by hand by ${match.winner_set_by})`, ` (задан вручную: ${match.winner_set_by})`)
               : t(" (set by hand)", " (задан вручную)")}</span>
             : match.result_source === "challonge"
-            ? (match.challonge_only && !match.challonge_url
+            ? (isCompetition(match.tournament_id) || (match.challonge_only && !match.challonge_url)
               ? <span>{t(" (tournament bracket)", " (по сетке турнира)")}</span>
               : <span title={t("The result as entered on the tournament's Challonge bracket.", "Результат из сетки турнира на Challonge.")}>{t(" (Challonge bracket)", " (по сетке Challonge)")}</span>)
             : match.technical && t(" by technical defeat", " по тех. поражению")}</>
@@ -582,6 +585,9 @@ function MatchHeader({ match, editor, onSaved }: { match: MatchDetail; editor: b
         <p className="player-note">{match.id.startsWith(HAND_PREFIX)
           ? t("The winner was set by hand: the match wasn't played on the draft site, there are no games, times or drafts.",
             "Победитель задан вручную: матч не игрался на сайте драфтов, игр, времени и драфтов нет.")
+          : isCompetition(match.tournament_id)
+          ? t("The result is from the tournament's bracket: no games were played on the draft site, so there are no times or drafts.",
+            "Результат взят из сетки турнира: на сайте драфтов игр не было, поэтому времени и драфтов нет.")
           : match.challonge_url
           ? t("This tournament was played only on Challonge: the result is from its bracket, there are no games, times or drafts.",
             "Этот турнир проходил только на Challonge: результат взят из сетки, игр, времени и драфтов нет.")

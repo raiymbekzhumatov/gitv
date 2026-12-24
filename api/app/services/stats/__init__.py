@@ -23,4 +23,4 @@ from .standings import (
     tournament_standings,
     tournament_winners,
 )
-from .tournaments import tournament_bracket, tournament_kind, tournament_stats, tournament_table
+from .tournaments import tournament_bracket, tournament_groups, tournament_kind, tournament_stats, tournament_table

@@ -32,6 +32,20 @@
 .tourney-removed-item { display: inline-flex; align-items: center; gap: 6px; }
 .tourney-note { margin: 0; padding: 8px 14px; font-size: 12px; color: var(--gitv-muted); }
 
+/* A group stage's tables, side by side. */
+.tourney-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; align-items: start; padding: 12px 14px; }
+.tourney-group { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--gitv-surface-2); font-size: 13px; color: var(--gitv-text); }
+.tourney-group caption { padding: 0 0 6px; text-align: left; font-size: 12px; font-weight: 600; color: var(--gitv-text-soft); }
+.tourney-group th, .tourney-group td { padding: 6px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.tourney-group th { font-size: 11px; font-weight: 400; }
+.tourney-group td { border-top: 1px dotted var(--gitv-border-muted); }
+.tourney-group :is(th, td):first-child { width: 28px; text-align: left; color: var(--gitv-muted); }
+.tourney-group :is(th, td):nth-child(2) { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tourney-group td:nth-child(2) { font-weight: 600; }
+.tourney-group :is(th, td):nth-child(3) { width: 64px; }
+.tourney-group :is(th, td):nth-child(4) { width: 52px; }
+.tourney-group .is-through > td:first-child { box-shadow: inset 3px 0 var(--gitv-win); color: var(--gitv-win); font-weight: 600; }
+
 .tourney-bracket { display: flex; gap: 14px; overflow-x: auto; padding: 12px 14px; }
 .tourney-bracket-round { display: flex; flex-direction: column; gap: 8px; flex: 0 0 170px; }
 .tourney-bracket-matches { display: flex; flex: 1; flex-direction: column; justify-content: space-around; gap: 10px; }

@@ -9,7 +9,7 @@ import { fetchStreamNames, fetchUnresolved, rejectStreamName, tieStreamName, typ
 import "./unresolved.css";
 
 const REASONS: Record<UnresolvedReason, [string, string]> = {
-  bracket: ["Waiting for the Challonge bracket", "Ждёт сетку Challonge"],
+  bracket: ["Waiting for the tournament's bracket", "Ждёт сетку турнира"],
   tournament_end: ["Technical defeat held until the tournament ends", "Тех. поражение ждёт конца турнира"],
   both_technical: ["Both players took a technical defeat", "Тех. поражение у обоих"],
   no_time: ["A time wasn't entered", "Не внесено время"],

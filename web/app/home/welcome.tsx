@@ -505,7 +505,7 @@ function LiveTournaments({ initial }: { initial: HomeInitial["live"] }) {
                 </span>
                 <b className="gitv-badge push">{t("Live", "Идёт")}</b>
               </div>
-              {matches.filter((m) => m.started && m.tournament_id === item.id).map((m) => <LiveMatchRow match={m} room onlyLive showTournament discord={item.discord} key={m.id} />)}
+              {matches.filter((m) => m.started && item.members.includes(m.tournament_id)).map((m) => <LiveMatchRow match={m} room onlyLive showTournament discord={item.discord} key={m.id} />)}
             </div>
           ))}
     </Card>

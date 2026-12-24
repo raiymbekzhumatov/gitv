@@ -253,6 +253,8 @@ class LiveTournament(BaseModel):
     imported_matches: int
     # Its Discord server: games off stream are often played in its open voice channels
     discord: str | None
+    # The tournaments it stands for: a qualifier round's groups, else itself
+    members: list[str]
 
 
 class LiveSide(BaseModel):

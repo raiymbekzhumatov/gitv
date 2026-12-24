@@ -54,7 +54,7 @@ from ..schemas.matches import (
     UnresolvedMatch,
 )
 from .darte import draft_url
-from .events import stage_members
+from .events import TournamentDates, find_stage, site_events, stage_members
 from .match_checks import (
     NO_RESULT,
     MatchOutcome,
@@ -400,7 +400,13 @@ def live_matches(session: Session, tournament: str | None) -> list[LiveMatchOut]
     tournament's Challonge bracket decided and those resolved by hand (LiveMatchResult) left out."""
     query = select(LiveMatch)
     if tournament:
-        query = query.where(LiveMatch.tournament_id == tournament)
+        # A qualifier round's: all its groups', those with no finished match yet too
+        running = {
+            m.tournament_id: TournamentDates(m.tournament_id, m.tournament_title, m.created_at, m.created_at)
+            for m in session.exec(query)
+        }
+        stage = find_stage(site_events(session, list(running.values())), tournament)
+        query = query.where(LiveMatch.tournament_id.in_(stage.members if stage else [tournament]))
     merged, names = merges(session), display_names(session)
     # Matches the tournament's Challonge bracket decided though they weren't played here aren't waiting any more.
     bracket = snapshot(session, "full").challonge_matches.values()
