@@ -20,6 +20,7 @@ def challonge_usage(tmp_path, monkeypatch):
 
     monkeypatch.setattr(challonge, "USAGE_FILE", tmp_path / "challonge-usage.json")
     monkeypatch.setattr(challonge, "_cache", {})
+    monkeypatch.setattr(challonge, "_community_ids", {})
     return challonge.USAGE_FILE
 
 

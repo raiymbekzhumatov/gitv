@@ -529,6 +529,10 @@ which is not to be got around. Each finished tournament's bracket is fetched onc
 `challongebracket`, with the tournament's participants and their Discord names in `tournamentplayer`); `sync`
 does it for new tournaments. `--refetch` fetches them all again.
 
+Some communities' brackets have plain links that Challonge's API answers with 404: it knows them as
+`<community's identifier>-<slug>`. After a 404 the communities in `services/challonge.py` `COMMUNITIES` (Abyss Cup)
+are tried; for another one, find `"identifier"` by `community_summary` in its bracket page's source and add it there.
+
 Challonge names are matched to players by any nickname they played under or their Discord name, ignoring
 case, spaces and punctuation, and "nick (discord)" by either half; fetch-challonge lists the names it
 couldn't match. A name only one player could have but doesn't match is tied by hand with

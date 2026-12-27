@@ -386,6 +386,46 @@ def test_api_use_is_counted_cached_and_capped(monkeypatch):
     assert len(asked) == 3
 
 
+def test_a_communitys_bracket_is_found_by_its_identifier(monkeypatch):
+    import httpx
+
+    from app.services import challonge
+
+    monkeypatch.setattr(challonge.settings, "challonge_api_key", "k")
+    monkeypatch.setattr(challonge, "COMMUNITIES", ("other", "cup"))
+    asked = []
+
+    def answer(request):
+        asked.append(request.url.path.removeprefix("/v1/tournaments/").removesuffix(".json"))
+        if asked[-1] in ("cup-soup", "plain"):
+            return httpx.Response(200, json=api_answer([api_match(1, 1, 1, 2, 1, "1-0")]))
+        return httpx.Response(500 if asked[-1] == "broken" else 404)
+
+    client = httpx.Client(transport=httpx.MockTransport(answer))
+    assert challonge.fetch_store("https://challonge.com/ru/soup", client)["matches_by_round"]
+    assert asked == ["soup", "other-soup", "cup-soup"]
+    assert challonge.read_usage()["count"] == 3 and challonge.asked_recently("https://challonge.com/soup")
+    asked.clear()
+    challonge.fetch_store("https://challonge.com/soup", client)  # known by now: one request
+    challonge.fetch_store("https://challonge.com/plain", client)  # found by its link: no community asked
+    assert asked == ["cup-soup", "plain"]
+    asked.clear()
+    with pytest.raises(ValueError, match="404"):
+        challonge.fetch_store("https://challonge.com/gone", client)
+    with pytest.raises(ValueError, match="500"):  # only a 404 means another name is worth trying
+        challonge.fetch_store("https://challonge.com/broken", client)
+    with pytest.raises(ValueError, match="404"):  # a subdomain names its community already
+        challonge.fetch_store("https://hoth.challonge.com/x", client)
+    assert asked == ["gone", "other-gone", "cup-gone", "broken", "hoth-x"]
+
+    usage = challonge.read_usage()
+    challonge.USAGE_FILE.write_text(json.dumps({**usage, "count": challonge.BUDGET - 1}))
+    asked.clear()
+    with pytest.raises(ValueError, match="budget"):  # the names tried count too
+        challonge.fetch_store("https://challonge.com/late", client)
+    assert asked == ["late"]
+
+
 def test_a_new_month_starts_the_count_again():
     from datetime import datetime
 

@@ -61,6 +61,10 @@ FINISHED_STATES = ("complete", "awaiting_review")
 PAUSE = 2.0
 # Challonge's official API (v1): a tournament with its participants and matches
 CHALLONGE_API = "https://api.challonge.com/v1/tournaments/{id}.json"
+# Communities whose brackets have plain links (challonge.com/<slug>) the API answers with 404: it knows them only as
+# "<community's identifier>-<slug>". The identifier isn't in the link or the API's answers; it's in the bracket page's
+# source ("community_summary" ... "identifier"). Tried in turn after a 404 (fetch_store).
+COMMUNITIES = ("d7c0cdaf265755bc0f6df2fc",)  # Abyss Cup (challonge.com/communities/abyss-cup)
 # Challonge's free plan allows 500 API requests a month (more get 429). Each bracket is one request; the count is kept
 # per calendar month (UTC) in USAGE_FILE, shared by the API and the worker beside it. A running tournament's bracket
 # and the stream's are asked for at most once per LIVE_REFRESH (asked_recently, the cache in fetch_store), and only
@@ -73,6 +77,8 @@ LIVE_REFRESH = timedelta(hours=1)
 REFETCH_FOR = timedelta(days=14)
 # Brackets this process has fetched lately: {api id: (when, store)}
 _cache: dict[str, tuple[datetime, dict]] = {}
+# The ids the API knew community brackets by, so the next time takes one request: {api id of the link: that id}
+_community_ids: dict[str, str] = {}
 # Two scores of a set: "3-1", "-1-2" (a negative score)
 SET_SCORE = re.compile(r"^\s*(-?\d+)\s*-\s*(-?\d+)\s*$")
 # Path prefixes for Challonge's translations: challonge.com/ru/<slug>.
@@ -234,18 +240,28 @@ def fetch_store(url: str, client: httpx.Client | None = None, live: bool = False
     now = datetime.now(UTC)
     if live and bracket in _cache and now - _cache[bracket][0] < LIVE_REFRESH:
         return _cache[bracket][1]
-    used = read_usage(now)["count"]
-    if used >= (LIVE_BUDGET if live else BUDGET):
-        raise ValueError(f"Challonge API: this month's budget is used ({used} requests)")
+    ids = [bracket]
+    if bracket in _community_ids:
+        ids = [_community_ids[bracket]]
+    elif (urlsplit(url.strip()).hostname or "").lower() == "challonge.com":
+        ids += [f"{community}-{bracket}" for community in COMMUNITIES]
     own = client is None
     client = client or httpx.Client(timeout=30)
     try:
-        r = client.get(
-            CHALLONGE_API.format(id=bracket),
-            params={"api_key": key, "include_participants": 1, "include_matches": 1},
-            headers={"Accept": "application/json", "User-Agent": "GITV stats"},
-        )
-        _count(bracket, now)
+        for asked in ids:
+            used = read_usage(now)["count"]
+            if used >= (LIVE_BUDGET if live else BUDGET):
+                raise ValueError(f"Challonge API: this month's budget is used ({used} requests)")
+            r = client.get(
+                CHALLONGE_API.format(id=asked),
+                params={"api_key": key, "include_participants": 1, "include_matches": 1},
+                headers={"Accept": "application/json", "User-Agent": "GITV stats"},
+            )
+            _count(bracket, now)  # under the link's own id, the one asked_recently looks for
+            if r.status_code != 404:
+                break
+        if r.status_code == 200 and asked != bracket:
+            _community_ids[bracket] = asked
         if r.status_code != 200:
             raise ValueError(f"Challonge API answered {r.status_code}")
         store = store_from_api(r.json())
