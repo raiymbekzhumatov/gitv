@@ -10,7 +10,7 @@
     "smoke": "react-router build && playwright test"
   },
   "dependencies": {
-    "@react-router/node": "8.5.1",
+    "@react-router/node": "8.5.5",
     "@react-router/serve": "8.5.1",
     "isbot": "^5.2.2",
     "react": "^19.3.1",
