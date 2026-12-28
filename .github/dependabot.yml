@@ -12,6 +12,9 @@ updates:
       # react and react-dom must be the same version, or the site doesn't start: one pull request for them
       react:
         patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      # These ask for each other's exact version: one at a time they don't install
+      react-router:
+        patterns: ["react-router", "@react-router/*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
