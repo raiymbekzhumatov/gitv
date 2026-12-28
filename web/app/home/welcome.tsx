@@ -19,7 +19,7 @@ import { useLang } from "../i18n";
 import { Nick } from "../components/PlayerNick";
 import { HighLowIcon } from "../games/HighLowIcon";
 import type { HomeInitial } from "../routes/home";
-import { fetchLatest, inLang as topText, medal, TOGETHER, untilText, type Latest } from "../top/api";
+import { fetchLatest, inLang as topText, TOGETHER, untilText, type Latest } from "../top/api";
 import { TrophyIcon } from "../top/TrophyIcon";
 import { TopBadge } from "../top/TopBadge";
 
@@ -260,7 +260,8 @@ function Games() {
 }
 
 // The year's best players as they come out (/top/:year): the places out, the newest first, and when the next one
-// comes out. Nothing while no list has a place out.
+// comes out. The newest place shows its badge and verdict, and so does each of the top five, which come out together.
+// Nothing while no list has a place out.
 const TOP_ROWS = 6;
 function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
   const [top, setTop] = useState<Latest | null>(initial);
@@ -282,6 +283,7 @@ function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
   const out = new Set(top.places.map((p) => p.place));
   const newest = [...top.places].sort((a, b) => b.publish_at.localeCompare(a.publish_at) || a.place - b.place);
   const fresh = (iso: string) => now - new Date(iso).getTime() < 24 * 3600 * 1000;
+  const featured = (place: number) => place <= TOGETHER || place === newest[0].place;
   const nextPlace = Array.from({ length: top.size }, (_, i) => top.size - i).find((p) => !out.has(p));
   const nextLabel = nextPlace == null ? "" : nextPlace <= TOGETHER ? t(`Top ${TOGETHER}`, `Топ-${TOGETHER}`) : t(`Place ${nextPlace}`, `${nextPlace}-е место`);
   return (
@@ -298,18 +300,18 @@ function TopPlayersCard({ initial }: { initial: HomeInitial["top"] }) {
           <span><i className="home-top-dot" aria-hidden="true" />{nextLabel}</span><b>{t("in", "через")} {untilText(top.next_at, now, t)}</b>
         </div>
       )}
-      {newest.slice(0, TOP_ROWS).map((p, i) => (
+      {newest.slice(0, TOP_ROWS).map((p) => (
         // The whole row opens the place on the list's page (its write-up), so the nick isn't a link of its own here
-        <Link to={`/top/${top.year}#place-${p.place}`} className={`gitv-row home-top-row${i === 0 ? " is-newest" : ""}`} key={p.place}
+        <Link to={`/top/${top.year}#place-${p.place}`} className={`gitv-row home-top-row${featured(p.place) ? " is-newest" : ""}`} key={p.place}
           aria-label={t(`Place ${p.place}: ${p.player_name}`, `${p.place}-е место: ${p.player_name}`)}>
-          {i === 0 ? <TopBadge className="home-top-badge" year={top.year} place={p.place} label={t(`Place ${p.place}`, `${p.place}-е место`)} />
-            : <b className={`home-top-num${p.place <= TOGETHER ? " is-top" : ""}${medal(p.place)}`}>{p.place}</b>}
+          {featured(p.place) ? <TopBadge className="home-top-badge" year={top.year} place={p.place} label={t(`Place ${p.place}`, `${p.place}-е место`)} />
+            : <b className="home-top-num">{p.place}</b>}
           <span className="gitv-champion-text">
             <span className="gitv-champion-name">
               <span className="home-top-name">{p.player_name}</span>
               {fresh(p.publish_at) && <span className="home-top-new">{t("new", "новое")}</span>}
             </span>
-            {i === 0 && p.verdict && <small className="gitv-champion-tournament">{topText(p.verdict, p.verdict_en, lang)}</small>}
+            {featured(p.place) && p.verdict && <small className="gitv-champion-tournament">{topText(p.verdict, p.verdict_en, lang)}</small>}
           </span>
         </Link>
       ))}

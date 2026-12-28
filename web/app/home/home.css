@@ -363,10 +363,6 @@
 .home-top-row { align-items: center; border-left: 2px solid transparent; }
 .home-top-row.is-newest { border-left-color: var(--gitv-accent); }
 .home-top-num { min-width: 1.6em; font-family: var(--gitv-font-display); font-weight: 800; font-size: 17px; line-height: 1; color: var(--gitv-accent); text-align: center; }
-.home-top-num.is-top { color: var(--gitv-text); }
-.home-top-num.is-gold { color: var(--gitv-gold); }
-.home-top-num.is-silver { color: var(--gitv-silver); }
-.home-top-num.is-bronze { color: var(--gitv-bronze); }
 .home-top-new { margin-left: 6px; padding: 0 6px; border-radius: 4px; background: rgb(96 165 250 / .16); color: var(--gitv-accent); font-size: 10px; font-weight: 600; line-height: 16px; }
 .home-top-next { display: flex; justify-content: space-between; gap: 8px; padding: 0 12px 10px; background: var(--gitv-surface-hover); font-size: 12px; color: var(--gitv-muted); }
 .home-top-next span { display: inline-flex; align-items: center; gap: 6px; }
