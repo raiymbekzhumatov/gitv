@@ -2,10 +2,10 @@ import type { Route } from "./+types/stygian.phase";
 import { StygianPhasePage } from "../stygian/StygianPages";
 import { metaLang } from "../i18n";
 import { noPreview, previewMeta } from "../preview";
-import { previewFor } from "../preview.server";
+import { pageData, previewFor } from "../preview.server";
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  return previewFor("stygian", params.phaseId, request);
+  return pageData(await previewFor("stygian", params.phaseId, request));
 }
 
 export const clientLoader = noPreview;

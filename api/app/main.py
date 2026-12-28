@@ -181,10 +181,20 @@ app.include_router(stream_names.router, prefix=settings.api_prefix)
 app.include_router(top_picks.router, prefix=settings.api_prefix)
 app.include_router(top_players.router, prefix=settings.api_prefix)
 
+
+class Pictures(StaticFiles):
+    """Static pictures the browser keeps for a week, instead of asking about each one on every visit."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "public, max-age=604800"
+        return response
+
+
 # Spiral Abyss and Stygian Onslaught pictures from alioth.wiki (services/abyss.py, stygian.py): game assets only.
 ABYSS_ASSETS.mkdir(parents=True, exist_ok=True)
-app.mount(f"{settings.api_prefix}/abyss-assets", StaticFiles(directory=ABYSS_ASSETS), name="abyss-assets")
+app.mount(f"{settings.api_prefix}/abyss-assets", Pictures(directory=ABYSS_ASSETS), name="abyss-assets")
 
 # Uploaded news pictures. Only images checked by their bytes are ever written there (services/media.py).
 MEDIA_DIR.mkdir(parents=True, exist_ok=True)
-app.mount(f"{settings.api_prefix}/media", StaticFiles(directory=MEDIA_DIR), name="media")
+app.mount(f"{settings.api_prefix}/media", Pictures(directory=MEDIA_DIR), name="media")

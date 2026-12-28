@@ -10,6 +10,7 @@ What runs on the server besides the code. None of it installs itself: each file 
 | `gitv-backup.service`, `gitv-backup.timer` | `/etc/systemd/system/` | Run it every night. |
 | `fetch-backups`, `gitv.fetch-backups.plist` | the Mac: `~/.local/bin/gitv-fetch-backups`, `~/Library/LaunchAgents/` | Fetch those copies weekly (below). |
 | `gitv-worker.service` | `/etc/systemd/system/` | The background sync, live poll and stream as a process of their own, below the API in priority. |
+| `nginx-pictures.conf` | `/etc/nginx/snippets/gitv-pictures.conf` | A wider request limit for the pictures the API serves; the zone and the include it needs are in its comment. |
 | `gitv-api-no-sync.conf` | `/etc/systemd/system/gitv-api.service.d/no-sync.conf` | Tells the API to leave that work to the worker. |
 
 ## Backups

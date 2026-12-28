@@ -45,8 +45,10 @@
   /* The columns are narrow: their names wrap instead of running into each other. */
   .chars-table-head > * { white-space: normal; font-size: 9px; letter-spacing: 0; line-height: 1.2; }
 }
-.chars-prize { display: inline-flex; }
+.chars-prize { display: inline-flex; max-width: 100%; }
 .chars-prize .player-control { white-space: nowrap; }
+/* Too narrow for the three in one line: the longest wraps instead of running off the screen. */
+@media (max-width: 480px) { .chars-prize .player-control { white-space: normal; } }
 
 /* C0–C6 range: one track with two handles (pointer and keyboard handled in ConstellationRange). */
 .chars-cons-range { display: flex; flex-direction: column; gap: 4px; max-width: 420px; }

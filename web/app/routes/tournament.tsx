@@ -3,18 +3,19 @@ import { TournamentPage } from "../tournament/TournamentPage";
 import { metaLang } from "../i18n";
 import { noPreview, previewMeta } from "../preview";
 import { redirect } from "react-router";
-import { previewFor, serverJson } from "../preview.server";
+import { pageData, previewFor, serverAnswer } from "../preview.server";
 import type { TournamentDetail } from "../tournament/api";
 
 // The link preview and the tournament itself, so the page's first HTML (what search engines read) has its standings.
 export async function loader({ params, request }: Route.LoaderArgs) {
-  const [preview, initial] = await Promise.all([
+  const [preview, answer] = await Promise.all([
     previewFor("tournament", params.tournamentId, request),
-    serverJson<TournamentDetail>(`/api/v1/tournaments/${encodeURIComponent(params.tournamentId)}`),
+    serverAnswer<TournamentDetail>(`/api/v1/tournaments/${encodeURIComponent(params.tournamentId)}`),
   ]);
+  const { initial } = answer;
   // A qualifier group opens its round's stage: one address for it
   if (initial && initial.id !== params.tournamentId) throw redirect(`/tournament/${initial.id}${new URL(request.url).search}`, 301);
-  return { ...preview, initial };
+  return pageData({ ...preview, initial: answer.initial, missing: preview.missing && answer.missing });
 }
 
 export const clientLoader = noPreview;

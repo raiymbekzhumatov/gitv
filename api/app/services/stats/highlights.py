@@ -4,7 +4,7 @@ from collections import Counter
 from datetime import date
 
 from ...models import AbyssPhase
-from .player import pct
+from .player import most, pct
 from .snapshot import Snapshot
 
 
@@ -27,7 +27,7 @@ def latest_top_pick(snap: Snapshot) -> dict | None:
             wins[agent_id] += g.result == "W"
     if not picks:
         return None
-    agent_id, count = picks.most_common(1)[0]
+    agent_id, count = most(picks, 1)[0]
     a = snap.agents.get(agent_id)
     return {
         "tournament": {"id": tid, "title": snap.match_info[latest][1]},

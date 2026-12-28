@@ -3,7 +3,7 @@
 from collections import Counter
 
 from ..match_checks import NO_RESULT
-from .player import avg, pct, timed
+from .player import avg, most, pct, timed
 from .snapshot import PlayedGame, Snapshot
 
 TOP = 5
@@ -26,8 +26,8 @@ def _side(snap: Snapshot, games: list[PlayedGame], bans: Counter, match_wins: in
         "tech_losses": sum(g.tech_loss for g in games),
         "first_pick": {"wins": sum(g.result == "W" for g in first), "games": len(first)},
         "second_pick": {"wins": sum(g.result == "W" for g in second), "games": len(second)},
-        "most_picked": [{"character": a, "games": n} for a, n in picked.most_common(TOP)],
-        "most_banned_by_opponent": [{"character": a, "games": n} for a, n in bans.most_common(TOP)],
+        "most_picked": [{"character": a, "games": n} for a, n in most(picked, TOP)],
+        "most_banned_by_opponent": [{"character": a, "games": n} for a, n in most(bans, TOP)],
     }
 
 

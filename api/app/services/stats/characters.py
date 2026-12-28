@@ -2,7 +2,7 @@
 
 from collections import Counter, defaultdict
 
-from .player import avg, pct
+from .player import avg, most, pct
 from .snapshot import Snapshot
 
 
@@ -66,7 +66,7 @@ def character_stats(
 
     rows = []
     for agent_id in set(picks) | set(banned_actions):
-        top = by_player[agent_id].most_common(1)
+        top = most(by_player[agent_id], 1)
         rows.append(
             {
                 "character": agent_id,
@@ -91,7 +91,7 @@ def character_stats(
                 else None,
             }
         )
-    rows.sort(key=lambda r: (-(r["presence"] or 0), -r["picks"]))
+    rows.sort(key=lambda r: (-(r["presence"] or 0), -r["picks"], r["character"]))
     return {
         "games": len(drafts),
         "teams": len(games),

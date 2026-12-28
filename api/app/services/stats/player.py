@@ -23,6 +23,12 @@ def avg(values: list[int]) -> float | None:
     return round(sum(values) / len(values), 1) if values else None
 
 
+def most(counts: Counter, n: int | None = None) -> list[tuple[str, int]]:
+    """The highest counts first, equal ones by id. Counter.most_common leaves equal ones in the order they were met,
+    which for characters read from sets changes each time the API restarts."""
+    return sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:n]
+
+
 def timed(games: list[PlayedGame]) -> list[PlayedGame]:
     """Games whose times count: a result, not technical, and not aspig.gg's (match_checks.times_count)."""
     return [g for g in games if g.result != NO_RESULT and not g.technical and g.timed]
@@ -88,7 +94,7 @@ def detail(snap: Snapshot, pd: PlayerData) -> dict:
             if g.result in ("W", "L"):
                 per_char[agent_id][g.result == "L"] += 1
     rated = [(aid, won, lost) for aid, (won, lost) in per_char.items() if won + lost >= MIN_CHARACTER_GAMES]
-    rated.sort(key=lambda x: (x[1] / (x[1] + x[2]), x[1] + x[2]))
+    rated.sort(key=lambda x: (x[1] / (x[1] + x[2]), x[1] + x[2], x[0]))
 
     def char_rate(row):
         if not row:
@@ -103,8 +109,8 @@ def detail(snap: Snapshot, pd: PlayerData) -> dict:
 
     tg = timed(pd.games)
     best_game = min(tg, key=lambda g: g.clear_time, default=None)
-    most_picked = picked.most_common(1)
-    most_banned = pd.bans_against.most_common(1)
+    most_picked = most(picked, 1)
+    most_banned = most(pd.bans_against, 1)
 
     matches = []
     for match_id, (outcome, tech) in pd.matches.items():

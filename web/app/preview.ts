@@ -2,7 +2,7 @@
 // the first page, navigating in the site skips the server (each route's clientLoader), so titles stay generic then.
 import type { MetaDescriptor } from "react-router";
 
-export type PageInfo = { url: string; image: string; title: string | null; description: string | null };
+export type PageInfo = { url: string; image: string; title: string | null; description: string | null; missing?: boolean };
 
 // label: what the page is, put after its own title in search results (e.g. "Genshin Abyss Player Stats"), so a
 // search for the game or the topic finds it too.
@@ -19,6 +19,7 @@ export function previewMeta(info: PageInfo | null | undefined, title: string, de
     { name: "twitter:card", content: "summary" },
   ];
   if (info) tags.push({ property: "og:url", content: info.url }, { property: "og:image", content: info.image });
+  if (info?.missing) tags.push({ name: "robots", content: "noindex" });
   return tags;
 }
 

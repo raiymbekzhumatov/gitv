@@ -2,10 +2,10 @@ import type { Route } from "./+types/abyss.phase";
 import { AbyssPhasePage } from "../abyss/AbyssPages";
 import { metaLang } from "../i18n";
 import { noPreview, previewMeta } from "../preview";
-import { previewFor } from "../preview.server";
+import { pageData, previewFor } from "../preview.server";
 
 export async function loader({ params, request }: Route.LoaderArgs) {
-  return previewFor("abyss", params.phaseId, request);
+  return pageData(await previewFor("abyss", params.phaseId, request));
 }
 
 export const clientLoader = noPreview;

@@ -2,17 +2,18 @@ import type { Route } from "./+types/player";
 import { PlayerPage } from "../player/PlayerPage";
 import { metaLang } from "../i18n";
 import { noPreview, previewMeta } from "../preview";
-import { previewFor, serverJson } from "../preview.server";
+import { pageData, previewFor, serverAnswer } from "../preview.server";
 import { playerFilters, playerPath, type PlayerDetail } from "../player/api";
 
 // The link preview and the player itself, so the page's first HTML (what search engines read) has the statistics.
 export async function loader({ params, request }: Route.LoaderArgs) {
   const filters = playerFilters(new URL(request.url).searchParams);
-  const [preview, initial] = await Promise.all([
+  const [preview, answer] = await Promise.all([
     previewFor("player", params.playerId, request),
-    serverJson<PlayerDetail>(playerPath(params.playerId, filters)),
+    serverAnswer<PlayerDetail>(playerPath(params.playerId, filters)),
   ]);
-  return { ...preview, initial };
+  // Both have to say so: a player who exists can have no games under the address's filters
+  return pageData({ ...preview, initial: answer.initial, missing: preview.missing && answer.missing });
 }
 
 export const clientLoader = noPreview;

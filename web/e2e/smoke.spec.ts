@@ -80,3 +80,25 @@ test("constellation table keeps seven rows", async ({ page }, info) => {
   for (const tops of rows) expect(new Set(tops).size, "a line's cells share one row").toBe(1);
   expect(new Set(rows.map((tops) => tops[0])).size, "every line on its own row").toBe(7);
 });
+
+// An address with nothing behind it is a 404 for search engines, and still a page that says so.
+test("missing pages answer 404", async ({ request }) => {
+  for (const path of ["/player/nobody", "/match/nothing", "/tournament/nothing", "/articles/999", "/abyss/999", "/stygian/999", "/top/1999"]) {
+    const answer = await request.get(path);
+    expect(answer.status(), path).toBe(404);
+    expect(await answer.text(), path).toContain("GITV");
+  }
+  // There, only with no games under these filters: not a missing page
+  expect((await request.get("/player/smoke-p1?since=2001-01-01&until=2001-01-02")).status()).toBe(200);
+  expect((await request.get("/player/smoke-p1")).status()).toBe(200);
+});
+
+test("character filters stay on the screen", async ({ page }) => {
+  await page.goto("/characters");
+  const buttons = page.locator(".chars-prize .player-control");
+  await expect(buttons.first()).toBeVisible();
+  const width = page.viewportSize()!.width;
+  for (const right of await buttons.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().right))) {
+    expect(right).toBeLessThanOrEqual(width);
+  }
+});

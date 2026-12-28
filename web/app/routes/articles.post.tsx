@@ -2,16 +2,16 @@ import type { Route } from "./+types/articles.post";
 import { ArticlePage } from "../articles/ArticlesPage";
 import { metaLang } from "../i18n";
 import { noPreview, previewMeta } from "../preview";
-import { previewFor, serverJson } from "../preview.server";
+import { pageData, previewFor, serverAnswer } from "../preview.server";
 import type { Article as Post } from "../articles/api";
 
 // The link preview and the article itself, so the page's first HTML (what search engines read) has its text.
 export async function loader({ params, request }: Route.LoaderArgs) {
-  const [preview, initial] = await Promise.all([
+  const [preview, answer] = await Promise.all([
     previewFor("article", params.articleId, request),
-    serverJson<Post>(`/api/v1/articles/${encodeURIComponent(params.articleId)}`),
+    serverAnswer<Post>(`/api/v1/articles/${encodeURIComponent(params.articleId)}`),
   ]);
-  return { ...preview, initial };
+  return pageData({ ...preview, initial: answer.initial, missing: preview.missing && answer.missing });
 }
 
 export const clientLoader = noPreview;

@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 
 from ..match_checks import GROUP_STAGE, NO_RESULT, QUALIFIER, TEAM_EVENT
-from .player import avg, pct, timed
+from .player import avg, most, pct, timed
 from .qualifiers import qualification_results
 from .snapshot import Snapshot
 from .standings import bracket_places
@@ -152,11 +152,11 @@ def tournament_stats(snap: Snapshot, tid: str | list[str]) -> dict:
         else None,
         "picks": [
             {"character": agent_id, "picks": n, "pick_rate": pct(n, len(games)), "winrate": pct(wins[agent_id], n)}
-            for agent_id, n in picks.most_common(TOP_CHARACTERS)
+            for agent_id, n in most(picks, TOP_CHARACTERS)
         ],
         "bans": [
             {"character": agent_id, "bans": n, "ban_rate": pct(n, len(drafts))}
-            for agent_id, n in bans.most_common(TOP_CHARACTERS)
+            for agent_id, n in most(bans, TOP_CHARACTERS)
         ],
     }
 

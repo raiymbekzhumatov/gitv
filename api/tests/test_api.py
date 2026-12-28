@@ -827,3 +827,14 @@ def test_new_data_is_built_behind_the_answers(client, session, monkeypatch):
     assert client.get("/api/v1/tournaments").json()[0]["matches"] == 2
     play(3)
     assert module.snapshot(session, fresh=True).key == module.data_key(session)
+
+
+def test_pictures_are_kept_by_the_browser(client, monkeypatch, tmp_path):
+    (tmp_path / "a.png").write_bytes(b"x")
+    pictures = next(r.app for r in app.routes if getattr(r, "name", "") == "media")
+    monkeypatch.setattr(pictures, "all_directories", [tmp_path])
+    answer = client.get("/api/v1/media/a.png")
+    assert answer.status_code == 200 and answer.headers["cache-control"] == "public, max-age=604800"
+    again = client.get("/api/v1/media/a.png", headers={"If-None-Match": answer.headers["etag"]})
+    assert again.status_code == 304
+    assert "cache-control" not in client.get("/api/v1/media/none.png").headers

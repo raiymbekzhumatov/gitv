@@ -2,12 +2,12 @@ import type { Route } from "./+types/top";
 import { TopPage } from "../top/TopPage";
 import { metaLang } from "../i18n";
 import { noPreview, siteMeta } from "../preview";
-import { serverJson } from "../preview.server";
+import { pageData, serverAnswer } from "../preview.server";
 import type { TopList } from "../top/api";
 
 // The public list for the first render (what search engines read, no "Loading…"); a super admin's drafts come after.
 export async function loader({ params }: Route.LoaderArgs) {
-  return { initial: await serverJson<TopList>(`/api/v1/top-players/${encodeURIComponent(params.year)}`) };
+  return pageData(await serverAnswer<TopList>(`/api/v1/top-players/${encodeURIComponent(params.year)}`));
 }
 
 export const clientLoader = noPreview;

@@ -1,5 +1,6 @@
 import importlib
 import json
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from itertools import count
 
@@ -14,6 +15,7 @@ from app.services.stats import (
     snapshot,
     tournament_standings,
 )
+from app.services.stats.player import most
 
 from .challonge_data import m, store
 
@@ -802,3 +804,11 @@ def test_room_times_follow_the_stored_draft(session):
     session.delete(state)
     session.commit()
     assert room_times(session) == {}
+
+
+def test_equal_counts_are_ordered_by_id():
+    # In whatever order they were counted: characters come from sets, whose order changes with each start of the API
+    for order in (["b", "a", "c"], ["c", "b", "a"]):
+        counts = Counter({k: 2 for k in order}) + Counter({"d": 3})
+        assert most(counts) == [("d", 3), ("a", 2), ("b", 2), ("c", 2)]
+        assert most(counts, 2) == [("d", 3), ("a", 2)]
