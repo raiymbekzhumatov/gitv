@@ -1,7 +1,7 @@
 # Exact versions, so a new build installs what the tests ran against. Upgrade on purpose: change a version, run
 # the tests, commit.
 fastapi[standard]==0.163.1
-sqlmodel==0.0.50
+sqlmodel==0.0.52
 pyjwt==2.15.1
 pydantic-settings==2.16.3
 httpx==0.28.1
