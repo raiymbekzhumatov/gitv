@@ -8,6 +8,10 @@ updates:
     directory: /web
     schedule:
       interval: weekly
+    groups:
+      # react and react-dom must be the same version, or the site doesn't start: one pull request for them
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
