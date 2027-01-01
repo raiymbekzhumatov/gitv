@@ -54,11 +54,14 @@ def started_at(c: dict) -> str | None:
 
 
 def is_running(c: dict, now: datetime | None = None) -> bool:
-    """Its matches have begun and it isn't over. One still taking registrations isn't running yet."""
-    start = started_at(c)
-    if _status(c) in FINISHED | CANCELLED or not start:
+    """Its matches have begun and it isn't over. One still taking registrations isn't running yet. Organizers can open
+    the Competition phase before its planned start: the phase the site says it's in counts as well as the date."""
+    if _status(c) in FINISHED | CANCELLED:
         return False
-    return datetime.fromisoformat(start) <= (now or datetime.now(UTC))
+    if c.get("activePhase") == "Competition":
+        return True
+    start = started_at(c)
+    return bool(start) and datetime.fromisoformat(start) <= (now or datetime.now(UTC))
 
 
 def as_site_tournament(c: dict) -> dict:

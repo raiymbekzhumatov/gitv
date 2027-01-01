@@ -10,6 +10,7 @@ from app.models import ChallongeBracket, LiveMatch, Match, MatchDraft, Tournamen
 from app.services import competitions
 from app.services import sync as sync_service
 from app.services.challonge import bracket_from_store, places
+from app.services.match_views import live_matches
 from app.services.stats import snapshot, tournament_bracket, tournament_groups, tournament_table
 
 from .test_sync import site  # noqa: F401 - the site as the sync tests see it
@@ -131,6 +132,12 @@ class TestReading:
         assert not competitions.is_running(listed(start=timedelta(days=3)))
         assert not competitions.is_running(listed(status="Completed"))
         assert not competitions.is_running(listed(status="Cancelled"))
+
+    def test_runs_once_the_phase_is_opened_ahead_of_its_date(self):
+        ahead = timedelta(hours=4)
+        assert competitions.is_running(listed(status="In Progress", start=ahead, activePhase="Competition"))
+        assert not competitions.is_running(listed(status="In Progress", start=ahead, activePhase="Selection"))
+        assert not competitions.is_running(listed(status="Completed", activePhase="Competition"))
 
     def test_shaped_like_an_older_tournament(self):
         t = competitions.as_site_tournament(listed())
@@ -264,6 +271,33 @@ class TestSync:
         assert session.get(ChallongeBracket, CID).tournament_type == "double elimination"
         assert session.get(TournamentPlayer, (CID, A)).discord_name == "alpha_discord"
         assert [m.id for m in session.exec(select(LiveMatch))] == ["s6"]
+
+    def test_a_match_first_seen_under_way_shows_by_its_last_move(self, session, new_site, monkeypatch):
+        """Matches are set up with the bracket, a day before here: one being played isn't taken for abandoned, one
+        whose draft stopped hours ago is."""
+        new_site["sets"] = [
+            played("s1", "gm1", A, B, statuses=("TEAMS", "NOT_STARTED")),
+            played("s2", "gm2", C, D, statuses=("TEAMS", "NOT_STARTED")),
+        ]
+        new_site["bracket"]["stages"][1]["matches"] = [
+            match("gm1", 1, "g1", "r1", A, B),
+            match("gm2", 2, "g1", "r1", C, D),
+        ]
+        now = datetime.now(UTC)
+        moves = {"s1-d1": now - timedelta(minutes=5), "s2-d1": now - timedelta(hours=5)}
+        monkeypatch.setattr(sync_service, "fetch_match", lambda client, mid: {f"{mid}-d1": "k", f"{mid}-d2": "k"})
+        monkeypatch.setattr(
+            sync_service,
+            "fetch_init",
+            lambda draft_id, key: {
+                "players": [],
+                "details": {"startedAt": (now - timedelta(hours=6)).isoformat()},
+                "actions": [{"at": moves[draft_id].isoformat()}],
+            },
+        )
+        for _ in range(2):  # the next poll, with nothing new, keeps it
+            sync_service.poll_live(session)
+            assert [(m.id, m.started) for m in live_matches(session, CID)] == [("s1", True)]
 
     def test_an_unchanged_bracket_leaves_its_row_alone(self, session, new_site):
         new_site["sets"] = [played("s1", "gm1", A, B)]

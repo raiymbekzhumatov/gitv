@@ -574,6 +574,17 @@ def update_live_matches(
     session.commit()
 
 
+def aware(d: datetime) -> datetime:
+    """SQLite gives dates back without their zone; they're stored in UTC."""
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
+
+
+def last_move(draft: dict) -> datetime | None:
+    """When a game begun last moved on, from its draft's data: its latest pick or ban, else its start."""
+    times = [(draft.get("details") or {}).get("startedAt"), *(a.get("at") for a in draft.get("actions") or [])]
+    return max((parse_date(t) for t in times if t), default=None)
+
+
 def update_live_rosters(session: Session, m: dict, keys: dict[str, str | None], now: datetime) -> None:
     """Both players' rosters from a live match's first game not finished yet (the draft socket), read again once
     they're LIVE_ROSTER_INTERVAL old. A failed read keeps what was there and is tried again next poll."""
@@ -591,6 +602,12 @@ def update_live_rosters(session: Session, m: dict, keys: dict[str, str | None], 
     except (websocket.WebSocketException, OSError, ValueError) as e:
         log.warning("couldn't read the rosters of live match %s: %s", m["_id"], e)
         return
+    # A match first seen with its game under way has the time it was set up, which can be hours ago (a competition's
+    # are all set up with the bracket): the draft knows when it last moved on
+    live, moved = session.get(LiveMatch, m["_id"]), last_move(data)
+    if live and moved and (live.changed_at is None or aware(live.changed_at) < moved):
+        live.changed_at = moved
+        session.add(live)
     # users[i] belongs to drafts[0].players[i]; the socket names the players the same way.
     user_by_name = {
         p["fullName"]: u for p, u in zip(m["drafts"][0].get("players") or [], m.get("users") or [], strict=False)

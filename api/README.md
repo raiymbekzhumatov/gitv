@@ -740,7 +740,8 @@ itself. They aren't in the older `/tournaments` list and have UUIDs for ids; pla
 site's usual ids. `app/services/competitions.py` reads them (`/competitions`, `/competitions/<id>/drafts`,
 `/bracket/tournaments/<id>`) and the sync and the live poll take them along with the older ones:
 
-- one counts as running from the start of its Competition phase, not from registration;
+- one counts as running from the start of its Competition phase, not from registration: from the planned date, or
+  earlier once the site says the phase is on (`activePhase`), as organizers can open it ahead of time;
 - its bracket is kept in `challongebracket` in the same shape as Challonge's, so winners, places and the bracket tab
   come from it. It names players and matches by id: nothing is matched by nickname, no Challonge request is made, and
   a Challonge link among its links is ignored;
